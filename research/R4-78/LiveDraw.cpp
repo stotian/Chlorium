@@ -16,7 +16,7 @@ void copyText(char* destination,std::size_t capacity,const char* source)noexcept
     if(!capacity)return;const auto count=std::min(capacity-1,std::strlen(source));std::memcpy(destination,source,count);destination[count]=0;
 }
 }
-Status prepare(CCTextureAtlas* atlas,CCSpriteBatchNode* batch,std::span<const rotationtrace::Row> rows,unsigned frame)noexcept{
+Status prepare(CCTextureAtlas* atlas,CCSpriteBatchNode* batch,const rotationtrace::History& rows,unsigned frame)noexcept{
     canonicaldraw::HostState preserve;if(!owner)owner=GetCurrentThreadId();if(owner!=GetCurrentThreadId() || failed || !atlas || !batch || frame<1 || frame>2)return Status::native;const char* stage="root-seed";
     try{
         if(preparedFrame!=frame){

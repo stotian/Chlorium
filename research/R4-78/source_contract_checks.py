@@ -3,10 +3,12 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 renderer = (root / "research/R4-57/ContinuousRenderer.cpp").read_text(encoding="utf-8")
 live_draw = (root / "research/R4-78/LiveDraw.cpp").read_text(encoding="utf-8")
+frame_program = (root / "research/R4-78/FrameProgram.hpp").read_text(encoding="utf-8")
 builder = (root / "research/R4-04/build_quad_candidate.py").read_text(encoding="utf-8")
 cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
 packager = (root / "research/R4-04/package_private_fixture.py").read_text(encoding="utf-8")
 trace = (root / "research/R4-72/RotationTrace.cpp").read_text(encoding="utf-8")
+trace_adapter = (root / "research/R4-72/TraceAdapter.hpp").read_text(encoding="utf-8")
 
 assert '"--live-root-r78": "native-live-root-r78"' in builder
 assert 'selected in ("--live-root-r78", "--live-root-measure-r78")' in builder
@@ -16,7 +18,11 @@ assert 'sources += [root/"research/R4-78/LiveDraw.cpp"]' in builder
 assert 'Mod::get()->getResourcesDir()/"r78-mixed.comp"' in live_draw
 assert 'Mod::get()->getResourcesDir()/"r78-canonical.comp"' in live_draw
 assert 'name = "resources/" + manifest["id"] + "/" + source.name' in packager
-assert trace.count("row.frame=frame") >= 2 and trace.count("rows.push_back(row)") >= 2
+assert trace.count("row.frame=frame") == 2 and trace.count("rows.appendChronological(row)") == 2
+assert "rows.push_back(row)" not in trace
+assert "rows_.back().frame>row.frame" in trace_adapter
+assert "const rotationtrace::History&" in frame_program and "std::span<const Row> rows,unsigned frame" not in frame_program
+assert "std::lower_bound" in frame_program and "std::upper_bound" in frame_program
 assert 'if(drawn && m_pQuads && m_pBuffersVBO[0] && !first && count==m_uTotalQuads' in renderer
 assert 'rotationtrace::livePrepare(this,currentBatch)' in renderer
 

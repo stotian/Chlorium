@@ -32,7 +32,7 @@ namespace {
 enum Reason:unsigned {MissingPost=2,Overflow=4,OwnerLost=8,Setup=16,Output=32,Fault=64,WrongABI=128};
 struct HostState {unsigned fp=_mm_getcsr();DWORD error=GetLastError();~HostState(){_mm_setcsr(fp);SetLastError(error);}};
 using Apply=chlorium::affine::Apply;
-Stats stats;Header header;std::vector<Row> rows;std::array<std::pair<std::uintptr_t,unsigned>,128> actors{};
+Stats stats;Header header;History rows;std::array<std::pair<std::uintptr_t,unsigned>,128> actors{};
 std::size_t pending=SIZE_MAX;unsigned frame=0;bool finished=false;DWORD ownerThread=0;Patch* patch=nullptr;void* slot=nullptr;Apply native=nullptr;
 #ifdef CHLORIUM_FOLLOW_TRACE_R76
 Patch* followPatch=nullptr;void* followSlot=nullptr;using Count=unsigned(*)(const CCArray*);Count nativeCount=nullptr;
@@ -116,7 +116,7 @@ struct MoveScope {
 #ifdef CHLORIUM_WIDE_ROOT_SAMPLE_R75
         row.reserved|=unsigned(movedActor[slot])<<17;
 #endif
-        rows.push_back(row);seeds[slot]=row.after;seen[slot]=true;
+        if(!rows.appendChronological(row)){stats.reasons|=Fault;return;}seeds[slot]=row.after;seen[slot]=true;
 #ifdef CHLORIUM_WIDE_ROOT_SAMPLE_R75
         trackPosition(object,false);
 #endif
@@ -175,12 +175,12 @@ void finish()noexcept{
     while(enabledObserverHooks)if(!observerHooks[--enabledObserverHooks]->disable())stats.reasons|=Setup;
 #endif
     if(patch && !patch->disable())stats.reasons|=Setup;
-    stats.rows=unsigned(rows.size());stats.closed=unsigned(std::count_if(rows.begin(),rows.end(),[](const auto& row){return row.closed==1;}));
+    const auto capturedRows=rows.view();stats.rows=unsigned(capturedRows.size());stats.closed=unsigned(std::count_if(capturedRows.begin(),capturedRows.end(),[](const auto& row){return row.closed==1;}));
     if(stats.frames!=2 || !stats.rows || stats.closed!=stats.rows)stats.reasons|=MissingPost;
     header.frames=stats.frames;header.rows=stats.rows;header.actors=stats.actors;header.reasons=stats.reasons;
     try{const auto* path=std::getenv("CHLORIUM_AUDIT_OUTPUT");if(!path){stats.reasons|=Output;return;}
         std::ofstream file(std::string(path)+(traceVersion==76?".mixed-r76.bin":traceVersion==74?".mixed-r74.bin":".rotation-r72.bin"),std::ios::binary|std::ios::out|std::ios::noreplace);
-        if(!file){stats.reasons|=Output;return;}file.write(reinterpret_cast<const char*>(&header),sizeof(header));file.write(reinterpret_cast<const char*>(rows.data()),rows.size()*sizeof(Row));file.flush();if(!file)stats.reasons|=Output;
+        if(!file){stats.reasons|=Output;return;}file.write(reinterpret_cast<const char*>(&header),sizeof(header));file.write(reinterpret_cast<const char*>(capturedRows.data()),capturedRows.size()*sizeof(Row));file.flush();if(!file)stats.reasons|=Output;
     }catch(...){stats.reasons|=Output;}
     stats.complete=stats.reasons==0;
 #ifdef CHLORIUM_WIDE_ROOT_SAMPLE_R75
@@ -222,7 +222,7 @@ void observe(chlorium::affine::Point* out,const chlorium::affine::Point* point,c
 #endif
     auto& c=row.command;std::memcpy(c.linear,matrix,16);std::memcpy(c.affineCenter,reinterpret_cast<const unsigned char*>(matrix)+16,8);
     std::memcpy(c.affineCenter+2,stack+0x58,8);std::memcpy(c.move,stack+0x60,8);c.control[0]=layer->m_gameState.m_commandIndex;c.control[1]=1;c.control[2]=finishFlag;
-    rows.push_back(row);pending=rows.size()-1;
+    if(!rows.appendChronological(row)){stats.reasons|=Fault;return;}pending=rows.size()-1;
 }
 void post(GJBaseGameLayer* layer,GameObject* object)noexcept{
     if(!stats.active || GetCurrentThreadId()!=ownerThread)return;
@@ -235,9 +235,9 @@ void post(GJBaseGameLayer* layer,GameObject* object)noexcept{
 #else
     if(pending==SIZE_MAX)return;
 #endif
-    auto& row=rows[pending];
+    const auto& row=rows[pending];
     if(reinterpret_cast<std::uintptr_t>(layer)!=header.owner || !object || reinterpret_cast<std::uintptr_t>(object)!=row.address || object->m_uID!=row.uid){stats.reasons|=OwnerLost;return;}
-    row.after=read(object);row.closed=1;pending=SIZE_MAX;
+    if(!rows.close(pending,read(object))){stats.reasons|=Fault;return;}pending=SIZE_MAX;
 #ifdef CHLORIUM_WIDE_ROOT_SAMPLE_R75
     trackPosition(object,false);
 #endif
