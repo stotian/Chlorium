@@ -21,7 +21,7 @@ inline void submitNativeVertices(GLuint vao, GLuint nativeIndices, GLuint textur
     glBindTexture(GL_TEXTURE_2D,texture);
     glBindVertexArray(vao);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,nativeIndices);
-    // Verified GD 2.2081 Cocos routine: triangles, unsigned-short indices,
+    // Verified GD 2.2091 Cocos routine: triangles, unsigned-short indices,
     // six indices per quad and a byte offset of first * 12.
     glDrawElements(GL_TRIANGLES,count*6,GL_UNSIGNED_SHORT,
         reinterpret_cast<void*>(first*6*sizeof(std::uint16_t)));

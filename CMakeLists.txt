@@ -267,7 +267,7 @@ if(NOT GEODE_SDK)
     set(GEODE_SDK "$ENV{GEODE_SDK}" CACHE PATH "Geode SDK directory" FORCE)
 endif()
 if(NOT EXISTS "${GEODE_SDK}/CMakeLists.txt")
-    message(FATAL_ERROR "Set GEODE_SDK to the Geode 5.11.2 SDK")
+    message(FATAL_ERROR "Set GEODE_SDK to the Geode 6.0.0 SDK")
 endif()
 set(GEODE_DONT_INSTALL_MODS ON)
 # The bindings repository's CMake otherwise downloads today's Codegen binary,

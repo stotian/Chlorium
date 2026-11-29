@@ -39,14 +39,14 @@ bool compatibleEngine() {
         if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0) return false;
         const auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
         if (pe->Signature != IMAGE_NT_SIGNATURE || pe->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
-            pe->FileHeader.TimeDateStamp != 0x69702d99 || pe->OptionalHeader.SizeOfImage != 0x1c5000) return false;
+            pe->FileHeader.TimeDateStamp != 0x6ad2d6fc || pe->OptionalHeader.SizeOfImage != 0x1d0000) return false;
         if (reinterpret_cast<const unsigned char*>(GetProcAddress(module,
-                "?drawNumberOfQuads@CCTextureAtlas@cocos2d@@QEAAXII@Z")) != base + 0xa6350 ||
+                "?drawNumberOfQuads@CCTextureAtlas@cocos2d@@QEAAXII@Z")) != base + 0xa9e70 ||
             reinterpret_cast<const unsigned char*>(GetProcAddress(module,
-                "?mapBuffers@CCTextureAtlas@cocos2d@@AEAAXXZ")) != base + 0xa69c0) return false;
+                "?mapBuffers@CCTextureAtlas@cocos2d@@AEAAXXZ")) != base + 0xaa540) return false;
         uint64_t hash = 14695981039346656037ull;
-        for (size_t i = 0x20; i < 0x15f; ++i) { hash ^= base[0xa6350 + i]; hash *= 1099511628211ull; }
-        return hash == 0xc9d0f08451f64908ull;
+        for (size_t i = 0x20; i < 0x182; ++i) { hash ^= base[0xa9e70 + i]; hash *= 1099511628211ull; }
+        return hash == 0x48acec4a38ea144eull;
     }();
     return result;
 }

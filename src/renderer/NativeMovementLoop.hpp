@@ -1,7 +1,7 @@
 #pragma once
 
 namespace chlorium::native {
-// Field operations and their order match GD 2.2081 moveObjects. This does not
+// Field operations and their order match GD 2.2091 moveObjects. This does not
 // omit updates for decorative objects, combine ticks or change movement math.
 template<class Object>
 bool advanceNativeMove(Object& object, int command, double dx, double dy) {

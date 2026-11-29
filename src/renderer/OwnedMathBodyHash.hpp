@@ -26,9 +26,9 @@ inline std::uint64_t mathBodyHash(const unsigned char* bytes, std::size_t size) 
         }
     };
     for (const auto& call : decompositionCalls) restore(call.rva, call.expected);
-    constexpr std::array<unsigned char, 6> virtualCall{0xff, 0x90, 0x08, 0x03, 0, 0};
-    restore(0x22d00d, virtualCall);
-    restore(0x229a59, virtualCall);
+    constexpr std::array<unsigned char, 6> virtualCall{0xff, 0x90, 0x18, 0x03, 0, 0};
+    restore(0x335bb4, virtualCall);
+    restore(0x33269c, virtualCall);
     bytes = original.data();
 #endif
     std::uint64_t value = 14695981039346656037ull;

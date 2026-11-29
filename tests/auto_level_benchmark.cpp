@@ -890,7 +890,7 @@ void tick() {
             auto remap = reinterpret_cast<void(*)(CCTextureAtlas*)>(GetProcAddress(module,
                 "?mapBuffers@CCTextureAtlas@cocos2d@@AEAAXXZ"));
             if (!wglGetCurrentContext() || !glGetBufferSubData ||
-                reinterpret_cast<uintptr_t>(remap) != reinterpret_cast<uintptr_t>(module) + 0xa69c0) {
+                reinterpret_cast<uintptr_t>(remap) != reinterpret_cast<uintptr_t>(module) + 0xaa540) {
                 stop(false, "Atlas storage regression unavailable on this engine"); return;
             }
             const unsigned char white[]{255,255,255,255};
@@ -982,7 +982,7 @@ void tick() {
         line(fmt::format("{{\"event\":\"compatibility\",\"game_version\":{},\"level_version\":{},\"two_player\":{},\"auto\":{},\"max_deaths\":2}}",
             level->m_gameVersion, level->m_levelVersion, level->m_twoPlayerMode, level->m_autoLevel));
         line(fmt::format("{{\"event\":\"loading\",\"level\":{}}}", allowedLevel));
-        auto scene = PlayLayer::scene(level, false, false);
+        auto scene = PlayLayer::scene(level, false);
         if (!scene) { stop(false, "Auto scene creation failed"); return; }
         CCDirector::get()->replaceScene(scene); CCDirector::get()->setNextDeltaTimeZero(true);
         running = true; started = Clock::now(); lastEnd = started;
@@ -1332,5 +1332,8 @@ class $modify(AutoBenchmarkPlay, PlayLayer) {
 // No collision/damage/death hook and no input automation. The auto level owns
 // all movement. Only persistent save writes are suppressed for this private run.
 class $modify(AutoBenchmarkSaveGuard, GManager) {
-    void save() { if (!std::getenv("CHLORIUM_AUDIT_OUTPUT")) GManager::save(); }
+    bool save(bool async) {
+        if (!std::getenv("CHLORIUM_AUDIT_OUTPUT")) return GManager::save(async);
+        return true;
+    }
 };

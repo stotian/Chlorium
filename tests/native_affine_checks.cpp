@@ -33,10 +33,10 @@ int wmain(int argc,wchar_t** argv) try {
     chlorium::test::SystemInputGuard::assertNoGeode();
     auto base=reinterpret_cast<const unsigned char*>(module);
     auto native=reinterpret_cast<Apply>(GetProcAddress(module,"?__CCPointApplyAffineTransform@cocos2d@@YA?AVCCPoint@1@AEBV21@AEBUCCAffineTransform@1@@Z"));
-    require(native && reinterpret_cast<const unsigned char*>(native)==base+0x65a0,"installed helper address");
+    require(native && reinterpret_cast<const unsigned char*>(native)==base+0x66e0,"installed helper address");
     imported=expectedNative=native;
-    std::memcpy(&expectedEntry,base+0x65a0,sizeof(expectedEntry));
-    std::cout<<"helper_hash="<<std::hex<<hash(base+0x65a0,0xae)<<" ctor_hash="<<hash(base+0xc6d0,9)<<std::dec<<'\n';
+    std::memcpy(&expectedEntry,base+0x66e0,sizeof(expectedEntry));
+    std::cout<<"helper_hash="<<std::hex<<hash(base+0x66e0,0xae)<<" ctor_hash="<<hash(base+0xc6f0,9)<<std::dec<<'\n';
     const auto saved=_mm_getcsr();
     unsigned checked=0,flagDifferences=0;
     std::mt19937 random(0x22be5f);

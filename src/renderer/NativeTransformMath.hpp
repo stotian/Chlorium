@@ -10,8 +10,8 @@
 namespace chlorium::native {
 
 // Exact math cache; this header itself installs no native hook.
-// GD 2.2081 processTransformActions calls atan2f twice per transformed object
-// (RVA 0x22d174 / 0x22d19c). Their inputs are the affine linear coefficients,
+// GD 2.2091 processTransformActions calls atan2f twice per transformed object
+// (RVA 0x335d1d / 0x335d3d). Their inputs are the affine linear coefficients,
 // which may repeat across many objects even when their positions differ.
 // Cache the exact original result; do not substitute a faster approximation.
 //

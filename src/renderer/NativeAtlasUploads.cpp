@@ -33,7 +33,7 @@ constexpr std::size_t frameWorkBytes = 2 * 1024 * 1024;
 constexpr unsigned maximumWorkOperations = 64;
 
 // These offsets and the complete draw body were checked in the installed
-// GD 2.2081 libcocos2d.dll, not inferred solely from upstream Cocos sources.
+// GD 2.2091 libcocos2d.dll, not inferred solely from upstream Cocos sources.
 static_assert(sizeof(void*) == 8 && CC_TEXTURE_ATLAS_USE_VAO == 0);
 static_assert(sizeof(ccV3F_C4B_T2F) == 24 && quadBytes == 96);
 static_assert(offsetof(CCTextureAtlas, m_pBuffersVBO) == 0x40);
@@ -132,19 +132,19 @@ bool matchesNativeDrawContract() {
         const auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
         if (pe->Signature != IMAGE_NT_SIGNATURE ||
             pe->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
-            pe->FileHeader.TimeDateStamp != 0x69702d99 ||
-            pe->OptionalHeader.SizeOfImage != 0x1c5000) return false;
+            pe->FileHeader.TimeDateStamp != 0x6ad2d6fc ||
+            pe->OptionalHeader.SizeOfImage != 0x1d0000) return false;
         auto draw = GetProcAddress(module, "?drawNumberOfQuads@CCTextureAtlas@cocos2d@@QEAAXII@Z");
-        if (reinterpret_cast<const std::byte*>(draw) != base + 0xa6350) return false;
+        if (reinterpret_cast<const std::byte*>(draw) != base + 0xa9e70) return false;
         // Geode replaces the entry prologue with its own detour. Check the
         // remaining original body, whose RIP-relative operands do not change
         // with ASLR. Unknown engine builds or patched bodies keep native I/O.
         std::uint64_t hash = 14695981039346656037ull;
-        for (std::size_t i = 0x20; i < 0x15f; ++i) {
-            hash ^= std::to_integer<unsigned char>(base[0xa6350 + i]);
+        for (std::size_t i = 0x20; i < 0x182; ++i) {
+            hash ^= std::to_integer<unsigned char>(base[0xa9e70 + i]);
             hash *= 1099511628211ull;
         }
-        return hash == 0xc9d0f08451f64908ull;
+        return hash == 0x48acec4a38ea144eull;
     }();
     return compatible;
 }

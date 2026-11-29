@@ -15,8 +15,8 @@ attributions et indique ses modifications dans `changelog.md` et `docs/`.
 
 ## Chlorium
 
-Mainteneur de ce depot : **stotian**. Adaptation independante pour GD 2.2081
-et Geode 5.11.2, corrections de compatibilite, optimisations natives,
+Mainteneur de ce depot : **stotian**. Adaptation independante pour GD 2.2091
+et Geode 6.0.0, corrections de compatibilite, optimisations natives,
 diagnostics, tests et nouvelles experiences.
 
 Chlorium n'est pas une mise a jour officielle de Bismuth. Sodium est une

@@ -103,7 +103,7 @@ void tick() {
         auto level = GJGameLevel::create();
         level->m_levelName = "ORBIT private benchmark"; level->m_levelString = data.c_str(); level->m_songID = 80273;
         line("{\"event\":\"loading\"}");
-        auto scene = PlayLayer::scene(level, false, false);
+        auto scene = PlayLayer::scene(level, false);
         if (!scene) { stop(false, "Orbit scene creation failed"); return; }
         CCDirector::get()->replaceScene(scene);
         CCDirector::get()->setNextDeltaTimeZero(true);

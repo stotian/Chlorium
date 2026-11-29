@@ -86,12 +86,12 @@ bool nativeAtlasContract() {
         const auto dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
         if (dos->e_magic!=IMAGE_DOS_SIGNATURE || dos->e_lfanew<=0) return false;
         const auto pe=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+dos->e_lfanew);
-        if (pe->Signature!=IMAGE_NT_SIGNATURE || pe->FileHeader.TimeDateStamp!=0x69702d99 ||
-            pe->OptionalHeader.SizeOfImage!=0x1c5000 ||
-            reinterpret_cast<const unsigned char*>(GetProcAddress(module,"?drawNumberOfQuads@CCTextureAtlas@cocos2d@@QEAAXII@Z"))!=base+0xa6350) return false;
+        if (pe->Signature!=IMAGE_NT_SIGNATURE || pe->FileHeader.TimeDateStamp!=0x6ad2d6fc ||
+            pe->OptionalHeader.SizeOfImage!=0x1d0000 ||
+            reinterpret_cast<const unsigned char*>(GetProcAddress(module,"?drawNumberOfQuads@CCTextureAtlas@cocos2d@@QEAAXII@Z"))!=base+0xa9e70) return false;
         std::uint64_t hash=14695981039346656037ull;
-        for (std::size_t i=0x20;i<0x15f;++i) { hash^=base[0xa6350+i];hash*=1099511628211ull; }
-        return hash==0xc9d0f08451f64908ull;
+        for (std::size_t i=0x20;i<0x182;++i) { hash^=base[0xa9e70+i];hash*=1099511628211ull; }
+        return hash==0x48acec4a38ea144eull;
     }();
     return valid;
 }
@@ -113,7 +113,7 @@ bool otherAtlasHooks() {
 #if defined(CHLORIUM_NATIVE_GPU_EXCHANGE_V8) || defined(CHLORIUM_NATIVE_PERSISTENT_TRANSFER_V9)
                 // Moving the upload ahead of the native call requires its
                 // preceding texture getter/bind to have no foreign callback.
-                || hook->getAddress()==cocos+0x10760 || hook->getAddress()==cocos+0x87fe0
+                || hook->getAddress()==cocos+0x10920 || hook->getAddress()==cocos+0x8b1b0
 #endif
                 )) return conflict=true;
     }
@@ -162,8 +162,8 @@ struct QuadBatch {
             const auto cocos=reinterpret_cast<const unsigned char*>(GetModuleHandleW(L"libcocos2d.dll"));
             const auto table=*reinterpret_cast<const std::uintptr_t* const*>(atlas->getTexture());
             const unsigned char pureGetter[]{0x8b,0x41,0x48,0xc3};
-            if(table[12]!=reinterpret_cast<std::uintptr_t>(cocos+0x10760)||
-                std::memcmp(cocos+0x10760,pureGetter,sizeof(pureGetter))) return fail("foreign persistent texture getter");
+            if(table[12]!=reinterpret_cast<std::uintptr_t>(cocos+0x10920)||
+                std::memcmp(cocos+0x10920,pureGetter,sizeof(pureGetter))) return fail("foreign persistent texture getter");
             if(!transfer) transfer=chlorium::research::PersistentTransfer::create();
             if(!transfer) return fail("persistent native transfer unavailable");
             const auto before=transfer->work;
@@ -247,8 +247,8 @@ struct QuadBatch {
             const auto cocos=reinterpret_cast<const unsigned char*>(GetModuleHandleW(L"libcocos2d.dll"));
             const auto table=*reinterpret_cast<const std::uintptr_t* const*>(atlas->getTexture());
             const unsigned char pureGetter[]{0x8b,0x41,0x48,0xc3};
-            if(table[12]!=reinterpret_cast<std::uintptr_t>(cocos+0x10760) ||
-                std::memcmp(cocos+0x10760,pureGetter,sizeof(pureGetter))) return fail("foreign native texture getter");
+            if(table[12]!=reinterpret_cast<std::uintptr_t>(cocos+0x10920) ||
+                std::memcmp(cocos+0x10920,pureGetter,sizeof(pureGetter))) return fail("foreign native texture getter");
             if(!buffer) buffer.reset(Buffer::createDynamicDraw("Native exchange spare",1));
             const auto rebuilt=rebuildNativeGpuStore(atlas->m_pBuffersVBO[0],buffer->getId(),
                 static_cast<std::size_t>(first)*sizeof(NativeQuadState),count*sizeof(NativeQuadState),atlas->m_pQuads+first);

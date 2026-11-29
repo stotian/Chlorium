@@ -27,7 +27,7 @@ static_assert(offsetof(CCNode, m_bPositionDirty) == 0x112);
 static_assert(offsetof(CCNode, m_fTransformX) == 0x114);
 static_assert(offsetof(CCNode, m_bAdditionalTransformDirty) == 0x11d);
 static_assert(offsetof(CCNode, m_bIgnoreAnchorPointForPosition) == 0x11f);
-static_assert(offsetof(GJBaseGameLayer, m_areaTransformNode2) == 0x8e8);
+static_assert(offsetof(GJBaseGameLayer, m_areaTransformNode2) == 0x900);
 
 // Win64 member-return ABI: this RCX, caller's 24-byte result buffer RDX,
 // return buffer address RAX. A free function returning a struct reverses
@@ -81,20 +81,20 @@ bool validModule(std::uintptr_t address, unsigned timestamp, unsigned imageBytes
         pe->FileHeader.TimeDateStamp == timestamp && pe->OptionalHeader.SizeOfImage == imageBytes;
 }
 bool nativeBodiesMatch() {
-    if (!validModule(cocosBase, 0x69702d99, 0x1c5000) || !validModule(gameBase, 0x69702da0, 0xa3a000)) return false;
+    if (!validModule(cocosBase, 0x6ad2d6fc, 0x1d0000) || !validModule(gameBase, 0x6ad2d987, 0xc9d000)) return false;
     const auto cocos = reinterpret_cast<const unsigned char*>(cocosBase);
     const auto game = reinterpret_cast<const unsigned char*>(gameBase);
     // No CCNode hook: require its whole body. Only the entry detours of our
     // two GJBaseGameLayer hooks are excluded from their respective hashes.
-    if (hash(cocos + 0x37f0, 0x468) != 0x7abc292bc9db4855ull ||
-        hash(cocos + 0x6560, 0x33) != 0x5b70839e8e476f88ull ||
-        chlorium::native::mathBodyHash(game + 0x22c680 + 32, 0xf30 - 32) != 0x32a610f5884e6c0cull ||
-        chlorium::native::mathBodyHash(game + 0x229720 + 32, 0x662 - 32) != 0x6680410ab39143d4ull ||
-        hash(cocos + 0xe0564, 12) != 0x829282b09b619ee7ull) return false;
+    if (hash(cocos + 0x3880, 0x468) != 0x32d4a559d98e71b8ull ||
+        hash(cocos + 0x66a0, 0x33) != 0x5b70839e8e476f88ull ||
+        chlorium::native::mathBodyHash(game + 0x335280 + 32, 0xee3 - 32) != 0x3e66c80edcad4f09ull ||
+        chlorium::native::mathBodyHash(game + 0x332360 + 32, 0x619 - 32) != 0x5b1c284ea1fd3d8dull ||
+        hash(cocos + 0xe5cae, 12) != 0xcfe1a38cf4a14833ull) return false;
     const auto constant = [cocos](std::size_t rva) {
         std::uint32_t value; std::memcpy(&value, cocos + rva, 4); return value;
     };
-    return constant(0xe61a4) == 0x3c8efa35u && constant(0xe61a8) == 0x3f800000u && constant(0xe61c0) == 0x80000000u;
+    return constant(0xec204) == 0x3c8efa35u && constant(0xec208) == 0x3f800000u && constant(0xec220) == 0x80000000u;
 }
 bool conflictingHooks() {
     static unsigned checked = ~0u;
@@ -110,28 +110,29 @@ bool conflictingHooks() {
         // Accept that specific wrapper, not every hook owned by the audit mod.
         bool passiveTransformTimer = false;
         if (mod->getID() == "local.chlorium.audit") {
-            const auto audit = GetModuleHandleW(mod->getBinaryPath().c_str());
+            const auto auditPath = mod->getBinaryPath().native();
+            const auto audit = GetModuleHandleW(auditPath.c_str());
             const auto marker = audit ? GetProcAddress(audit, "chloriumPassiveTransformTimingIdentity") : nullptr;
             constexpr char expected[] = "CHLORIUM_PASSIVE_TRANSFORM_TIMER_V1";
             passiveTransformTimer = marker && !std::memcmp(reinterpret_cast<const void*>(marker), expected, sizeof(expected));
         }
         for (const auto hook : mod->getHooks()) {
             const auto address = hook->getAddress();
-            if (passiveTransformTimer && address == gameBase + 0x22c680 &&
+            if (passiveTransformTimer && address == gameBase + 0x335280 &&
                 hook->getDisplayName() == "GJBaseGameLayer::processTransformActions") continue;
-            if (hook->isEnabled() && (address == cocosBase + 0x37f0 || address == cocosBase + 0x6560 ||
+            if (hook->isEnabled() && (address == cocosBase + 0x3880 || address == cocosBase + 0x66a0 ||
                 address == reinterpret_cast<std::uintptr_t>(nativeCosine) || address == reinterpret_cast<std::uintptr_t>(nativeSine) ||
-                address == gameBase + 0x22c680 || address == gameBase + 0x229720)) return conflict = true;
+                address == gameBase + 0x335280 || address == gameBase + 0x332360)) return conflict = true;
         }
     }
-    return conflict = *reinterpret_cast<TrigFunction*>(cocosBase + 0xe4ac8) != nativeCosine ||
-                      *reinterpret_cast<TrigFunction*>(cocosBase + 0xe4ad0) != nativeSine;
+    return conflict = *reinterpret_cast<TrigFunction*>(cocosBase + 0xeab28) != nativeCosine ||
+                      *reinterpret_cast<TrigFunction*>(cocosBase + 0xeab20) != nativeSine;
 }
 
 CCAffineTransform* cachedNodeTransform(CCNode* node, CCAffineTransform* output) {
-    const auto original = reinterpret_cast<NodeTransform>((*reinterpret_cast<std::uintptr_t**>(node))[0x308 / 8]);
+    const auto original = reinterpret_cast<NodeTransform>((*reinterpret_cast<std::uintptr_t**>(node))[0x318 / 8]);
     const auto fallback = [&]() { ++details.nativeCalls; return original(node, output); };
-    if (!enabled || node != activeMatrixNode || reinterpret_cast<std::uintptr_t>(original) != cocosBase + 0x37f0 ||
+    if (!enabled || node != activeMatrixNode || reinterpret_cast<std::uintptr_t>(original) != cocosBase + 0x3880 ||
         !node->m_bTransformDirty || !activePolicy || activePolicy->disabled()) return fallback();
     if (node->m_bAdditionalTransformDirty || node->m_bIgnoreAnchorPointForPosition ||
         node->m_obAnchorPointInPoints.x != 0 || node->m_obAnchorPointInPoints.y != 0 ||
@@ -192,14 +193,14 @@ void install() {
     const auto runtime = GetModuleHandleW(L"ucrtbase.dll");
     nativeCosine = runtime ? reinterpret_cast<TrigFunction>(GetProcAddress(runtime, "cosf")) : nullptr;
     nativeSine = runtime ? reinterpret_cast<TrigFunction>(GetProcAddress(runtime, "sinf")) : nullptr;
-    if (!nativeCosine || !nativeSine || *reinterpret_cast<TrigFunction*>(cocosBase + 0xe4ac8) != nativeCosine ||
-        *reinterpret_cast<TrigFunction*>(cocosBase + 0xe4ad0) != nativeSine) {
+    if (!nativeCosine || !nativeSine || *reinterpret_cast<TrigFunction*>(cocosBase + 0xeab28) != nativeCosine ||
+        *reinterpret_cast<TrigFunction*>(cocosBase + 0xeab20) != nativeSine) {
         log::warn("Matrix experiment: native math imports are unavailable/modified"); return;
     }
-    const std::array<std::uintptr_t, 2> sites{gameBase + 0x22d00d, gameBase + 0x229a59};
-    const unsigned char expected[]{0xff, 0x90, 0x08, 0x03, 0x00, 0x00};
+    const std::array<std::uintptr_t, 2> sites{gameBase + 0x335bb4, gameBase + 0x33269c};
+    const unsigned char expected[]{0xff, 0x90, 0x18, 0x03, 0x00, 0x00};
     for (auto site : sites) if (std::memcmp(reinterpret_cast<void*>(site), expected, sizeof(expected))) return;
-    callSlot = allocateNearCallSlot(sites, reinterpret_cast<std::uintptr_t>(&cachedNodeTransform), gameBase + 0xa3a000);
+    callSlot = allocateNearCallSlot(sites, reinterpret_cast<std::uintptr_t>(&cachedNodeTransform), gameBase + 0xc9d000);
     if (!callSlot) { log::warn("Matrix experiment: no nearby pointer slot; native calls retained"); return; }
     for (std::size_t i = 0; i < sites.size(); ++i) {
         const auto delta = std::int64_t(reinterpret_cast<std::uintptr_t>(callSlot)) - std::int64_t(sites[i] + 6);

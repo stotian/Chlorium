@@ -1,6 +1,6 @@
 # Chlorium v0.3.0-alpha.6
 
-GD 2.2081 Windows x64, Geode 5.11.2. Fork independant de Bismuth (IliasHDZ).
+GD 2.2091 Windows x64, Geode 6.0.0. Fork independant de Bismuth (IliasHDZ).
 
 Coeur canonique V10 : Cocos garde integralement son rendu et ses ressources GPU.
 Aucun dessin prive, copie d'atlas ou hook de soumission n'est installe.

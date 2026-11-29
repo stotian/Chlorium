@@ -1,3 +1,12 @@
+# 29 November 2026 - Port to GD 2.2091 and Geode 6.0.0
+
+Retarget the native renderer and math gates to the installed 2.2091 images:
+update Cocos and game identities, matrix/affine/Area/atlas/streaming RVAs,
+hashes, call sites, vtable slots and object offsets, plus the matching test
+fixtures. Update the runtime-audit harness to the Geode 6 APIs. All local
+CPU/GPU checks pass on 2.2091; no in-game FPS or universal visual result is
+claimed.
+
 # 26 October 2026 - v0.3.0-alpha.6: canonical rendering core V10
 
 Remove private V5 atlas draws and per-draw vertex copies from the default build.

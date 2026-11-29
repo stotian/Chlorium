@@ -1,13 +1,13 @@
 {
-  "geode": "5.11.2",
+  "geode": "6.0.0",
   "gd": {
-    "win": "2.2081"
+    "win": "2.2091"
   },
   "id": "local.chlorium",
   "name": "Chlorium",
   "version": "v0.3.0-alpha.6",
   "developer": "stotian (based on IliasHDZ/Bismuth)",
-  "description": "Canonical Cocos rendering with exact Area quotient reuse for GD 2.2081; independent Bismuth fork",
+  "description": "Canonical Cocos rendering with exact Area quotient reuse for GD 2.2091; independent Bismuth fork",
   "dependencies": {
     "geode.node-ids": ">=v1.20.0"
   },

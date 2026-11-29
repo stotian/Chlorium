@@ -99,17 +99,17 @@ bool reportedCacheInstalled() {
 AtanFunction currentNativeAtan() {
     // Unlike alpha.6's global interception, this experiment never writes IAT.
     // Each of the four original calls would follow the *current* import too.
-    return *reinterpret_cast<AtanFunction volatile*>(gameBase + 0x515398);
+    return *reinterpret_cast<AtanFunction volatile*>(gameBase + 0x6ce4e8);
 }
 AtanFunction nativeAtanRoute() {
     // Follow the original game thunk on fallback. Another mod can hook that
     // thunk itself, replace IAT, or hook CRT; a captured CRT pointer alone
     // would bypass the first of those changes.
-    return reinterpret_cast<AtanFunction>(gameBase + 0x4d1848);
+    return reinterpret_cast<AtanFunction>(gameBase + 0x6788b0);
 }
 bool originalThunkMatches() {
-    constexpr unsigned char expected[]{0xff, 0x25, 0x4a, 0x3b, 0x04, 0x00};
-    return !std::memcmp(reinterpret_cast<const void*>(gameBase + 0x4d1848), expected, sizeof(expected));
+    constexpr unsigned char expected[]{0xff, 0x25, 0x32, 0x5c, 0x05, 0x00};
+    return !std::memcmp(reinterpret_cast<const void*>(gameBase + 0x6788b0), expected, sizeof(expected));
 }
 bool originalEntryMatches() {
     return !std::memcmp(reinterpret_cast<const void*>(originalAtan),
@@ -132,24 +132,24 @@ bool supportedExecutable() {
     if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0) return false;
     const auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(bytes + dos->e_lfanew);
     if (pe->Signature != IMAGE_NT_SIGNATURE || pe->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
-        pe->FileHeader.TimeDateStamp != 0x69702da0 || pe->OptionalHeader.SizeOfImage != 0xa3a000) return false;
+        pe->FileHeader.TimeDateStamp != 0x6ad2d987 || pe->OptionalHeader.SizeOfImage != 0xc9d000) return false;
     // Exclude Geode's entry detour, but require the complete remaining native
     // transform body and its two exact atan2f call sites. Unknown game versions
     // keep their original import; no guessed structure layout is used here.
-    const auto hash = mathBodyHash(bytes + 0x22c680 + 32, 0xf30 - 32);
-    const unsigned char thunk[]{0xff, 0x25, 0x4a, 0x3b, 0x04, 0x00};
+    const auto hash = mathBodyHash(bytes + 0x335280 + 32, 0xee3 - 32);
+    const unsigned char thunk[]{0xff, 0x25, 0x32, 0x5c, 0x05, 0x00};
     std::size_t requiredCalls = 2;
 #ifdef CHLORIUM_EXPERIMENTAL_AREA_MATH
-    const auto areaHash = mathBodyHash(bytes + 0x229720 + 32, 0x662 - 32);
-    if (areaHash != 0x6680410ab39143d4ull) return false;
+    const auto areaHash = mathBodyHash(bytes + 0x332360 + 32, 0x619 - 32);
+    if (areaHash != 0x5b1c284ea1fd3d8dull) return false;
     requiredCalls = decompositionCalls.size();
 #endif
     for (std::size_t i = 0; i < requiredCalls; ++i) {
         const auto& site = decompositionCalls[i];
         if (std::memcmp(bytes + site.rva, site.expected.data(), site.expected.size())) return false;
     }
-    return hash == 0x32a610f5884e6c0cull &&
-        !std::memcmp(bytes + 0x4d1848, thunk, sizeof(thunk));
+    return hash == 0x3e66c80edcad4f09ull &&
+        !std::memcmp(bytes + 0x6788b0, thunk, sizeof(thunk));
 }
 
 template<bool CollectStats = true>
@@ -237,7 +237,7 @@ void installTransformCache() {
     }
     const auto runtime = GetModuleHandleW(L"ucrtbase.dll");
     const auto expected = runtime ? reinterpret_cast<AtanFunction>(GetProcAddress(runtime, "atan2f")) : nullptr;
-    const auto slot = reinterpret_cast<AtanFunction*>(gameBase + 0x515398);
+    const auto slot = reinterpret_cast<AtanFunction*>(gameBase + 0x6ce4e8);
     if (!expected || *slot != expected) {
         log::warn("Transform cache: atan2f import is owned by another implementation"); return;
     }
@@ -263,7 +263,7 @@ void installTransformCache() {
         }
     }
     const auto bridge = collectCallStats ? &cachedNativeAtan<true> : &cachedNativeAtan<false>;
-    callThunk = allocateNearCallThunk(sites, reinterpret_cast<std::uintptr_t>(bridge), gameBase + 0xa3a000);
+    callThunk = allocateNearCallThunk(sites, reinterpret_cast<std::uintptr_t>(bridge), gameBase + 0xc9d000);
     if (!callThunk) { log::warn("Area math: nearby call bridge unavailable; native calls retained"); return; }
     const auto disableAll = [] {
         targetedCallsEnabled = false;
@@ -335,7 +335,7 @@ void installTransformCache() {
     auto patched = Mod::get()->patch(slot, std::move(bytes));
     if (!patched) { log::warn("Transform cache import patch failed: {}", patched.unwrapErr()); return; }
     importPatch = patched.unwrap();
-    log::info("Exact native transform cache installed (GD 2.2081)");
+    log::info("Exact native transform cache installed (GD 2.2091)");
 #endif
 }
 } // namespace

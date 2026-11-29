@@ -43,7 +43,7 @@ if (!$Audit -and $staticRenderer -and !$snapshots) {
 $out = Join-Path $root $OutputDirectory
 New-Item -ItemType Directory -Force $out | Out-Null
 $manifest = Get-Content (Join-Path $root 'mod.json') -Raw | ConvertFrom-Json
-if ($manifest.gd.win -ne '2.2081') { throw 'Unexpected game version' }
+if ($manifest.gd.win -ne '2.2091') { throw 'Unexpected game version' }
 $id = if ($Audit) { 'local.chlorium.audit' } else { $manifest.id }
 $manifest.id = $id
 if ($Audit) { $manifest.name = 'Chlorium runtime audit' }

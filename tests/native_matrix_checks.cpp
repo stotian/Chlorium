@@ -32,14 +32,14 @@ int wmain(int argc, wchar_t** argv) try {
     auto base=reinterpret_cast<const unsigned char*>(module);
     const auto dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     const auto pe=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+dos->e_lfanew);
-    require(pe->FileHeader.TimeDateStamp==0x69702d99 && pe->OptionalHeader.SizeOfImage==0x1c5000,
-        "expected installed GD 2.2081 Cocos build");
-    require(hash(base+0x37f0,0x468)==0x7abc292bc9db4855ull, "exact native matrix body");
+    require(pe->FileHeader.TimeDateStamp==0x6ad2d6fc && pe->OptionalHeader.SizeOfImage==0x1d0000,
+        "expected installed GD 2.2091 Cocos build");
+    require(hash(base+0x3880,0x468)==0x32d4a559d98e71b8ull, "exact native matrix body");
     using Transform=Matrix* (*)(void*,Matrix*);
     using Math=float (*)(float);
-    auto native=reinterpret_cast<Transform>(const_cast<unsigned char*>(base+0x37f0));
-    auto cosine=*reinterpret_cast<Math const*>(base+0xe4ac8);
-    auto sine=*reinterpret_cast<Math const*>(base+0xe4ad0);
+    auto native=reinterpret_cast<Transform>(const_cast<unsigned char*>(base+0x3880));
+    auto cosine=*reinterpret_cast<Math const*>(base+0xeab28);
+    auto sine=*reinterpret_cast<Math const*>(base+0xeab20);
     RotationCache cache;
     std::mt19937 rng(0x229a59);
     unsigned compared=0, flagsDifferent=0;
@@ -108,7 +108,7 @@ int wmain(int argc, wchar_t** argv) try {
     for(unsigned i=0;i<256;++i) policy.record(i<64,5);
     require(!policy.disabled(),"25 percent reuse remains enabled");
     const std::array<std::uintptr_t,2> sites{reinterpret_cast<std::uintptr_t>(base)+0x1000,reinterpret_cast<std::uintptr_t>(base)+0x2000};
-    auto slot=allocateNearCallSlot(sites,reinterpret_cast<std::uintptr_t>(native),reinterpret_cast<std::uintptr_t>(base)+0x1c5000);
+    auto slot=allocateNearCallSlot(sites,reinterpret_cast<std::uintptr_t>(native),reinterpret_cast<std::uintptr_t>(base)+0x1d0000);
     require(slot,"near call slot allocation");
     MEMORY_BASIC_INFORMATION info{}; VirtualQuery(slot,&info,sizeof(info));
     require(info.Protect==PAGE_READONLY,"pointer page read-only, non-executable");

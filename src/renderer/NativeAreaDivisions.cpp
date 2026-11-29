@@ -11,7 +11,7 @@ $execute {
     if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0) return;
     const auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
     if (pe->Signature != IMAGE_NT_SIGNATURE || pe->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
-        pe->FileHeader.TimeDateStamp != 0x69702da0 || pe->OptionalHeader.SizeOfImage != 0xa3a000 ||
+        pe->FileHeader.TimeDateStamp != 0x6ad2d987 || pe->OptionalHeader.SizeOfImage != 0xc9d000 ||
         hash({base + functionRva, functionBytes}) != functionHash) {
         log::warn("Area arithmetic experiment: unknown or modified routine; native code retained"); return;
     }

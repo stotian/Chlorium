@@ -165,7 +165,7 @@ void tick() {
         copy->m_songID = source->m_songID;
         // A fresh object with ID 0 cannot replace the original level record.
         line(fmt::format("{{\"event\":\"loading\",\"level\":{}}}", levels[test]));
-        auto scene = PlayLayer::scene(copy, false, false);
+        auto scene = PlayLayer::scene(copy, false);
         if (!scene) { stop(false, "scene creation failed"); return; }
         CCDirector::get()->replaceScene(scene);
         phase = 1; frames = 0; menuReady = false; captured.reset(); captureNodeAdded = false;
@@ -234,7 +234,8 @@ class $modify(ChloriumAuditDirector, CCDisplayLinkDirector) {
     void mainLoop() { CCDisplayLinkDirector::mainLoop(); tick(); }
 };
 class $modify(ChloriumAuditSaveGuard, GManager) {
-    void save() {
-        if (!std::getenv("CHLORIUM_AUDIT_OUTPUT")) GManager::save();
+    bool save(bool async) {
+        if (!std::getenv("CHLORIUM_AUDIT_OUTPUT")) return GManager::save(async);
+        return true;
     }
 };

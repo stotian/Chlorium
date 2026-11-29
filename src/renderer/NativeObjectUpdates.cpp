@@ -23,7 +23,7 @@ static_assert(offsetof(GameObject, m_positionY) == 0x3c0);
 static_assert(offsetof(GameObject, m_lastPosition) == 0x4d0);
 static_assert(offsetof(GameObject, m_unk4C4) == 0x4dc);
 static_assert(offsetof(GameObject, m_isDecoration2) == 0x512);
-static_assert(offsetof(GJBaseGameLayer, m_movedCount) == 0x3724);
+static_assert(offsetof(GJBaseGameLayer, m_movedCount) == 0x3824);
 static_assert(offsetof(GJBaseGameLayer, m_gameState) +
     offsetof(decltype(GJBaseGameLayer::m_gameState), m_commandIndex) == 0x3e0);
 
@@ -33,15 +33,15 @@ bool nativeContract() {
         const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
         if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
         const auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
-        if (pe->Signature != IMAGE_NT_SIGNATURE || pe->FileHeader.TimeDateStamp != 0x69702da0 ||
-            pe->OptionalHeader.SizeOfImage != 0xa3a000) return false;
+        if (pe->Signature != IMAGE_NT_SIGNATURE || pe->FileHeader.TimeDateStamp != 0x6ad2d987 ||
+            pe->OptionalHeader.SizeOfImage != 0xc9d000) return false;
         auto hash = [&](size_t rva, size_t size) {
             uint64_t value = 14695981039346656037ull;
             for (size_t i = 32; i < size; ++i) { value ^= base[rva + i]; value *= 1099511628211ull; }
             return value;
         };
-        return hash(0x22dd50, 0x180) == 0x98f38c9054902d57ull &&
-               hash(0x227f50, 0x117) == 0x36c19a0a704c9a34ull;
+        return hash(0x3368d0, 0x180) == 0x4fb075f01be3426aull &&
+               hash(0x330ba0, 0x117) == 0xa977e7824d808e6aull;
     }();
     return valid;
 }
@@ -55,8 +55,8 @@ bool otherMovementHooks() {
     for (const auto mod : Loader::get()->getAllMods()) {
         if (mod == Mod::get()) continue;
         for (const auto hook : mod->getHooks())
-            if (hook->isEnabled() && (hook->getAddress() == base + 0x22dd50 ||
-                hook->getAddress() == base + 0x227f50)) return conflict = true;
+            if (hook->isEnabled() && (hook->getAddress() == base + 0x3368d0 ||
+                hook->getAddress() == base + 0x330ba0)) return conflict = true;
     }
     return conflict;
 }
@@ -69,11 +69,11 @@ class $modify(NativeMovementLayer, GJBaseGameLayer) {
         using namespace chlorium::native;
         static const bool baseline = std::getenv("CHLORIUM_AUDIT_NATIVE") != nullptr;
         const auto vtable = *reinterpret_cast<const uintptr_t* const*>(this);
-        static const auto sectionFunction = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + 0x227f50;
+        static const auto sectionFunction = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + 0x330ba0;
         if (baseline || !objects || objects->count() < 64 ||
             static_cast<GJBaseGameLayer*>(this) != static_cast<GJBaseGameLayer*>(PlayLayer::get()) ||
             !Mod::get()->getSettingValue<bool>("enabled") || !nativeContract() ||
-            vtable[0x490 / sizeof(void*)] != sectionFunction || otherMovementHooks()) {
+            vtable[0x4c0 / sizeof(void*)] != sectionFunction || otherMovementHooks()) {
             ++stats.fallbackCalls;
             GJBaseGameLayer::moveObjects(objects, dx, dy, lockPlayerY); return;
         }

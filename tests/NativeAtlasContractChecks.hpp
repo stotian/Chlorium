@@ -29,13 +29,13 @@ void nativeAtlasContractChecks() {
     chlorium::test::SystemInputGuard::assertNoGeode();
     auto base=reinterpret_cast<const unsigned char*>(cocos);
     std::uint64_t hash=14695981039346656037ull;
-    for(std::size_t n=32;n<0x15f;++n) hash=(hash^base[0xa6350+n])*1099511628211ull;
-    require(hash==0xc9d0f08451f64908ull,"actual atlas body matches supported engine");
+    for(std::size_t n=32;n<0x182;++n) hash=(hash^base[0xa9e70+n])*1099511628211ull;
+    require(hash==0x48acec4a38ea144eull,"actual atlas body matches supported engine");
     using Invalidate=void(*)();
     auto invalidate=reinterpret_cast<Invalidate>(GetProcAddress(cocos,"?ccGLInvalidateStateCache@cocos2d@@YAXXZ"));
     require(invalidate!=nullptr,"native GL cache invalidation export");
     using Draw=void(*)(void*,unsigned,unsigned);
-    auto native=reinterpret_cast<Draw>(const_cast<unsigned char*>(base+0xa6350));
+    auto native=reinterpret_cast<Draw>(const_cast<unsigned char*>(base+0xa9e70));
     auto compile=[](GLenum type,const char* source) {
         auto shader=glCreateShader(type);glShaderSource(shader,1,&source,nullptr);glCompileShader(shader);return shader;
     };

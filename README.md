@@ -2,7 +2,7 @@
   <img src="logo.png" width="144" alt="Logo Chlorium" />
   <h1>Chlorium</h1>
   <p>Renderer expérimental CPU/GPU pour Geometry Dash.</p>
-  <p><strong>Windows x64 · GD 2.2081 · Geode 5.11.2</strong></p>
+  <p><strong>Windows x64 · GD 2.2091 · Geode 6.0.0</strong></p>
 </div>
 
 Chlorium est un fork indépendant de [Bismuth, créé par IliasHDZ](https://github.com/iliasHDZ/Bismuth).
@@ -83,7 +83,7 @@ Git. Aucun de ces essais ne remplace automatiquement l'installation principale.
 
 ## Construire
 
-Prérequis : Windows x64, MSVC 2022 et SDK Geode 5.11.2. Les scripts locaux indiquent
+Prérequis : Windows x64, MSVC 2022 et SDK Geode 6.0.0. Les scripts locaux indiquent
 les chemins du poste de développement. Ils compilent sans lancer ni installer GD.
 
 ```bat

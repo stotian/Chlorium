@@ -45,28 +45,28 @@ Point* countedNativePoint(Point* output,const Point* point,const Matrix* matrix)
 void install() {
     const auto game=reinterpret_cast<const unsigned char*>(GetModuleHandleW(nullptr));
     const auto cocos=reinterpret_cast<const unsigned char*>(GetModuleHandleW(L"libcocos2d.dll"));
-    if(!moduleMatches(game,0x69702da0,0xa3a000) || !moduleMatches(cocos,0x69702d99,0x1c5000) ||
-        hash(game+0x22b7f0+32,0x910-32)!=0x7d1426886a014a85ull ||
-        hash(cocos+0x65a0,0xae)!=0x1e32bc1900bee292ull ||
-        hash(cocos+0xc6d0,9)!=0x81a9cb89eb9a4289ull) {
+    if(!moduleMatches(game,0x6ad2d987,0xc9d000) || !moduleMatches(cocos,0x6ad2d6fc,0x1d0000) ||
+        hash(game+0x334450+32,0x8ab-32)!=0x72a14b741d2d770full ||
+        hash(cocos+0x66e0,0xae)!=0xde15d6917e2ffb0cull ||
+        hash(cocos+0xc6f0,9)!=0x81a9cb89eb9a4289ull) {
         log::warn("Affine point experiment: unknown or modified native body; no patch");return;
     }
-    const unsigned char expected[]{0xff,0x15,0x5b,0xa7,0x2e,0x00};
-    if(std::memcmp(game+0x22be5f,expected,sizeof(expected))) return;
-    imported=reinterpret_cast<Apply volatile*>(const_cast<unsigned char*>(game+0x5165c0));
-    original=reinterpret_cast<Apply>(const_cast<unsigned char*>(cocos+0x65a0));
+    const unsigned char expected[]{0xff,0x15,0xbd,0xa9,0x39,0x00};
+    if(std::memcmp(game+0x334a65,expected,sizeof(expected))) return;
+    imported=reinterpret_cast<Apply volatile*>(const_cast<unsigned char*>(game+0x6cf428));
+    original=reinterpret_cast<Apply>(const_cast<unsigned char*>(cocos+0x66e0));
     if(*imported!=original) { log::warn("Affine point experiment: import owned by another mod");return; }
-    std::memcpy(&nativeEntry,cocos+0x65a0,sizeof(nativeEntry));
-    const std::array<std::uintptr_t,1> sites{reinterpret_cast<std::uintptr_t>(game)+0x22be5f};
+    std::memcpy(&nativeEntry,cocos+0x66e0,sizeof(nativeEntry));
+    const std::array<std::uintptr_t,1> sites{reinterpret_cast<std::uintptr_t>(game)+0x334a65};
     const bool countCalls=std::getenv("CHLORIUM_AFFINE_COUNT")!=nullptr;
     callSlot=chlorium::matrix::allocateNearCallSlot(sites,
         reinterpret_cast<std::uintptr_t>(countCalls?&countedNativePoint:&packedNativePoint),
-        reinterpret_cast<std::uintptr_t>(game)+0xa3a000);
+        reinterpret_cast<std::uintptr_t>(game)+0xc9d000);
     if(!callSlot) { log::warn("Affine point experiment: nearby pointer allocation unavailable");return; }
     ByteVector bytes{0xff,0x15,0,0,0,0};
     const auto delta=std::int32_t(reinterpret_cast<std::uintptr_t>(callSlot)-(sites[0]+6));
     std::memcpy(bytes.data()+2,&delta,sizeof(delta));
-    auto patched=Mod::get()->patch(const_cast<unsigned char*>(game+0x22be5f),std::move(bytes));
+    auto patched=Mod::get()->patch(const_cast<unsigned char*>(game+0x334a65),std::move(bytes));
     if(!patched) {
         VirtualFree(callSlot,0,MEM_RELEASE);callSlot=nullptr;
         log::warn("Affine point experiment: call patch failed");return;

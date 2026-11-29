@@ -25,8 +25,8 @@ int main(int argc, char** argv) try {
     const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(exe.data());
     require(dos->e_magic == IMAGE_DOS_SIGNATURE && dos->e_lfanew > 0 && size_t(dos->e_lfanew) + sizeof(IMAGE_NT_HEADERS64) < exe.size(), "PE header");
     const auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(exe.data() + dos->e_lfanew);
-    require(pe->Signature == IMAGE_NT_SIGNATURE && pe->FileHeader.TimeDateStamp == 0x69702da0, "exact GD 2.2081 build");
-    std::vector<unsigned char> mappedHeader(0xa3a000);
+    require(pe->Signature == IMAGE_NT_SIGNATURE && pe->FileHeader.TimeDateStamp == 0x6ad2d987, "exact GD 2.2091 build");
+    std::vector<unsigned char> mappedHeader(0xc9d000);
     std::copy_n(exe.begin(),std::min<std::size_t>(4096,exe.size()),mappedHeader.begin());
     require(chlorium::test::canonicalGameImage(mappedHeader),"mapped engine identity proof");
     auto corruptHeader=mappedHeader;std::memset(corruptHeader.data()+0x3c,0xff,4);
@@ -47,8 +47,8 @@ int main(int argc, char** argv) try {
     require(memory != nullptr, "allocate isolated code comparison page");
     std::memcpy(memory,source,functionBytes); std::memcpy(memory+512,source,functionBytes);
     const float one=1.f; std::memcpy(memory+2048,&one,sizeof(one));
-    for (unsigned location : {0u,512u}) for (unsigned instruction : {0x20u,0x3bu}) {
-        const unsigned char opcode[]{0xf3,0x0f,0x10,0x2d};
+    for (unsigned location : {0u,512u}) for (unsigned instruction : {0x12u}) {
+        const unsigned char opcode[]{0xf3,0x0f,0x10,0x35};
         require(!std::memcmp(memory+location+instruction,opcode,4),"native constant load opcode");
         const int displacement=2048-int(location+instruction+8);
         std::memcpy(memory+location+instruction+4,&displacement,sizeof(displacement));
@@ -81,7 +81,7 @@ int main(int argc, char** argv) try {
     const auto original=reinterpret_cast<Calculate>(memory);
     const auto optimized=reinterpret_cast<Calculate>(memory+512);
     const auto savedCsr=_mm_getcsr();
-    std::mt19937 random(0x227b60);
+    std::mt19937 random(0x3307e0);
     unsigned checked=0;
     auto compare = [&](float distance,int length,float deadzone,unsigned controls) {
         _mm_setcsr(controls);
