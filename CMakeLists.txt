@@ -314,8 +314,14 @@ if(MSVC)
 endif()
 target_precompile_headers(Chlorium PRIVATE <Geode/Geode.hpp>)
 
-add_executable(chlorium_gpu_checks tests/gpu_checks.cpp src/renderer/ShaderPreprocessor.cpp)
-target_include_directories(chlorium_gpu_checks PRIVATE tests/fakes src
+# Compile the original manager outside its source directory so its quoted
+# Renderer.hpp resolves to the small scene fixture. Never link the game here.
+set(group_check_source "${CMAKE_CURRENT_BINARY_DIR}/group-checks/GroupManager.cpp")
+configure_file(src/renderer/GroupManager.cpp "${group_check_source}" COPYONLY)
+add_executable(chlorium_gpu_checks tests/gpu_checks.cpp src/renderer/ShaderPreprocessor.cpp
+    "${group_check_source}" src/renderer/Buffer.cpp)
+target_include_directories(chlorium_gpu_checks PRIVATE tests/group_fixture/renderer tests/group_fixture
+    tests/fakes src src/renderer
     "${GEODE_SDK}/loader/include/Geode/cocos/platform/third_party/win32/OGLES")
 target_link_libraries(chlorium_gpu_checks PRIVATE glm::glm glslang::glslang
     glslang::glslang-default-resource-limits opengl32 user32 gdi32

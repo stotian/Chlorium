@@ -11,9 +11,20 @@ en visant 120 FPS stables. Aucun code Sodium n'est intégré.
 
 ## État actuel
 
-**La recherche active porte sur les programmes mixtes GPU R74/R75 et leur
-couplage à la géométrie native, avec R67 comme référence en jeu. Aucun candidat
-n'atteint encore les critères de promotion dans une version normale.**
+Le paquet standard pour GD 2.2091 conserve le rendu Cocos et réutilise des
+quotients du calcul Area lorsque la routine du jeu est reconnue. Le renderer
+statique et le module de diagnostic sont séparés du paquet standard.
+
+Sur [Orbit à 96–100 %](docs/PASSAGES-LOURDS.md), la première passe complète
+du port situe le poste principal dans `transformAreaObjects`. Le focus n'a
+pas été confirmé. Les [mesures de diagnostic](research/R4-08/DECISION.md)
+ne permettent pas de conclure à un gain de frametime. Les prototypes GPU
+ci-dessous restent expérimentaux.
+
+Le banc hors écran `chlorium_gpu_checks` vérifie les mises à jour de
+`GroupManager`, la restauration d'un checkpoint et les données lues par
+le shader. La scène est synthétique. Le test utilise le vrai tampon OpenGL
+et couvre les deux modes d'envoi.
 
 - R57 dessine réellement les lots d'objets pendant la partie avec du stockage GPU
   persistant. Les menus et les cas refusés conservent le rendu natif.

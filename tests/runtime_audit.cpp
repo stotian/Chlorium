@@ -11,7 +11,10 @@
 #include "../resources/shaders/headers/shared.h"
 #include <span>
 class Renderer {
-    struct Groups { std::span<GroupCombinationState> getGroupStates() { return {}; } } groups;
+    struct Groups {
+        std::span<const GroupCombinationState> getGroupStates() const { return {}; }
+        void setGroupOffset(u32, glm::vec2) {}
+    } groups;
 public:
     static Renderer* get() { return nullptr; }
     bool isEnabled() { return false; }
@@ -194,16 +197,16 @@ void tick() {
         if (fraction < .05) { stop(false, "black framebuffer"); return; }
         if (captured->colors < 32) { stop(false, "flat-color framebuffer instead of a textured level"); return; }
         play->togglePracticeMode(true);
-        auto states = ren ? ren->getGroupManager().getGroupStates() : std::span<GroupCombinationState>{};
+        auto states = ren ? ren->getGroupManager().getGroupStates() : std::span<const GroupCombinationState>{};
         if (!native && states.empty()) { stop(false, "missing checkpoint group state"); return; }
-        if (!native) states[0].offset = {7, -3};
+        if (!native) ren->getGroupManager().setGroupOffset(0, {7, -3});
         auto checkpoint = play->createCheckpoint();
         if (!checkpoint) { stop(false, "checkpoint creation failed"); return; }
         play->storeCheckpoint(checkpoint);
-        if (!native) states[0].offset = {91, 47};
+        if (!native) ren->getGroupManager().setGroupOffset(0, {91, 47});
         play->loadFromCheckpoint(checkpoint);
         if (!native && glm::length(states[0].offset - glm::vec2(7, -3)) > .0001f) {
-            stop(false, "GPU checkpoint state was not restored"); return;
+            stop(false, "CPU group state was not restored from the checkpoint"); return;
         }
         line(fmt::format("{{\"event\":\"checkpoint_restored\",\"level\":{}}}", levels[test]));
         play->resetLevel();

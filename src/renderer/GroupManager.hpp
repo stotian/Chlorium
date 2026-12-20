@@ -90,7 +90,8 @@ public:
         return {{states.begin(), states.end()}, disabledGroups, haveGroupStatesScaled};
     }
     bool restoreState(const Snapshot& snapshot) {
-        if (snapshot.states.size() != groupCombinationCount) return false;
+        if (snapshot.states.size() != groupCombinationCount ||
+            snapshot.scaled.size() != groupCombinationCount) return false;
         std::copy(snapshot.states.begin(), snapshot.states.end(), groupStates);
         disabledGroups = snapshot.disabled;
         haveGroupStatesScaled = snapshot.scaled;
@@ -135,8 +136,14 @@ public:
         return groupCombinationCount * sizeof(GroupCombinationState);
     }
 
-    inline std::span<GroupCombinationState> getGroupStates() {
-        return { groupStates, groupStates + getGroupCombinationCount() };
+    inline std::span<const GroupCombinationState> getGroupStates() const {
+        return {groupStates, groupCombinationCount};
+    }
+
+    void setGroupOffset(GroupCombinationIndex index, glm::vec2 offset) {
+        if (index >= groupCombinationCount) return;
+        groupStates[index].offset = offset;
+        markGroupStateDirty(index);
     }
 
     inline bool hasGroupStateScaled(i32 index) { return haveGroupStatesScaled[index]; }

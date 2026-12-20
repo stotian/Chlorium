@@ -163,6 +163,7 @@ void nativeQuadScopeChecks(GLuint nativeProgram, GLuint otherProgram) {
 #include "NativeVertexParityChecks.hpp"
 #include "PersistentTransferChecks.hpp"
 #include "NativeAtlasContractChecks.hpp"
+#include "GroupManagerGpuChecks.hpp"
 
 int main(int argc, char** argv) try {
     root = argc > 1 ? argv[1] : ".";
@@ -352,6 +353,7 @@ int main(int argc, char** argv) try {
     };
     const auto visible = draw();
     require(visible[0] > 250 && visible[1] >= 63 && visible[1] <= 65, "real GPU renders expected colored pixel via compute + indirect draw");
+    checkGroupManagerUploads(groupBuffer, preBuffer, rawBuffer, commandBuffer, run, draw);
     group.opacity = 0; write(groupBuffer, group); run();
     require(get<DrawCommand>(commandBuffer).count == 0, "hidden group produces no draw indices");
     require(draw()[0] == 0, "hidden group leaves framebuffer black");

@@ -261,7 +261,7 @@ void GroupManager::rotateGroup(
     if (angle == 0.0f) return;
     if (groupId < 0 || groupId >= groupCombinationIndiciesPerGroupId.size()) return;
     const auto& indices = groupCombinationIndiciesPerGroupId[groupId];
-    applyGroupRotation(getGroupStates(), std::span<const u32>(indices), angle,
+    applyGroupRotation(std::span(groupStates, groupCombinationCount), std::span<const u32>(indices), angle,
                        lockObjectRotation, centerPoint);
     if (centerPoint)
         for (auto index : indices) haveGroupStatesScaled[index] = true;
@@ -277,7 +277,7 @@ void GroupManager::toggleGroup(GroupID groupId, bool visible) {
 }
 
 void GroupManager::resetGroupStates() {
-    for (auto& groupState : getGroupStates()) {
+    for (auto& groupState : std::span(groupStates, groupCombinationCount)) {
         groupState.positionalTransform = glm::identity<glm::mat2>();
         groupState.localTransform = glm::identity<glm::mat2>();
         groupState.offset = glm::vec2(0, 0);
