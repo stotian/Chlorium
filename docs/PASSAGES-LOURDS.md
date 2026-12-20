@@ -22,6 +22,16 @@ des couts independants. Le budget d'une image a 60 FPS est **16,67 ms**. Le temp
 GPU est egalement trop eleve dans plusieurs passages, mais il n'explique pas
 a lui seul les blocages CPU de plusieurs centaines de millisecondes.
 
+La source retrouvée dans la copie historique du dépôt est
+`audit-artifacts/deep-before-cache.jsonl.frames.csv`. En sélectionnant
+`included=1` et les intervalles 50 ≤ progression < 54, 83 ≤ progression < 90,
+puis 96 ≤ progression ≤ 100, les effectifs et les moyennes du tableau se
+recalculent à partir de `cpu_ms`, `update_ms`, `move_ms`, `rotation_ms`,
+`transform_ms` et `area_ms`. Le JSONL compagnon indique une fin de niveau
+normale et zéro mort. Cette passe instrumentée est antérieure au port 2.2091.
+Elle est distincte du relevé de 16 images conservé dans
+[`research/R4-08/census-frames.json`](../research/R4-08/census-frames.json).
+
 ## Corrections de cette iteration
 
 - Suppression d'une interception incorrecte d'une fonction vide du moteur,

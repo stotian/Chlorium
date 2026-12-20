@@ -105,7 +105,8 @@ using namespace geode::prelude;
 extern "C" __declspec(dllexport) const char chloriumCanonicalGpuCopyAuditIdentity[]="CHLORIUM_CANONICAL_GPU_COPY_AUDIT_R73";
 #endif
 #ifdef CHLORIUM_AREA_WORK_CENSUS
-extern "C" void ChloriumFlushAreaWorkCensus();
+void beginAreaCensusFrame(std::uint64_t frame);
+bool flushAreaCensus(bool completed);
 #endif
 using Clock = std::chrono::steady_clock;
 extern "C" __declspec(dllexport) const char chloriumAutoCollisionIdentity[] =
@@ -167,6 +168,7 @@ std::uint64_t continuousAtlasCalls=0;
 double duration = 360, initialGameTime = 0;
 double targetFrom = 0, targetTo = 100;
 bool targeted = false, targetEntered = false, targetCompleted = false;
+bool disableCameraShake = true;
 bool inTarget(PlayLayer* play) {
     if (!targeted) return true;
     if (!play) return false;
@@ -626,6 +628,9 @@ bool recordFrame(PlayLayer* play, Clock::time_point before, Clock::time_point af
     exclude(time < 2, "warmup"); exclude(!foreground, "unfocused"); exclude(paused, "paused");
     exclude(dead1 || dead2, "dead"); exclude(draws == 0, "no_draw"); exclude(!frameHadContext, "no_context");
     exclude(capturedThisFrame, "capture");
+#ifdef CHLORIUM_AREA_WORK_CENSUS
+    exclude(true, "area_work_diagnostic");
+#endif
 #ifdef CHLORIUM_FIELD_WATCH_AUDIT_R69
     exclude(true,"native_field_watch_diagnostic");
 #endif
@@ -685,11 +690,12 @@ bool recordFrame(PlayLayer* play, Clock::time_point before, Clock::time_point af
     return included;
 }
 void finish(bool fullLevel, const char* reason) {
-#ifdef CHLORIUM_AREA_WORK_CENSUS
-    ChloriumFlushAreaWorkCensus();
-#endif
     if (finishing) return;
     finishing = true;
+    bool censusVerified = true;
+#ifdef CHLORIUM_AREA_WORK_CENSUS
+    censusVerified = flushAreaCensus(fullLevel);
+#endif
     frameWatch.finish();
     if (wglGetCurrentContext()) for (auto& query : queries) collectQuery(query);
     closeCoverageGap(elapsed()); flushTelemetry(true);
@@ -710,8 +716,9 @@ void finish(bool fullLevel, const char* reason) {
 #ifdef CHLORIUM_NATIVE_PASS_CAPTURE
     passCaptureVerified = chlorium::research::pass::finish();
 #endif
-    stop((fullLevel || targetCompleted) && deaths == 0 && graphicsVerified && mathVerified && visualVerified && targetedMathActive && snapshotsActive && passCaptureVerified && fieldWatchVerified,
+    stop((fullLevel || targetCompleted) && deaths == 0 && graphicsVerified && mathVerified && visualVerified && targetedMathActive && snapshotsActive && passCaptureVerified && fieldWatchVerified && censusVerified,
         deaths != 0 ? "Run contains deaths; paired performance/visual validation rejected" :
+        fullLevel && !censusVerified ? "Missing, truncated or unwritable Area diagnostic" :
         !fieldWatchVerified ? "Native field-read diagnostic is incomplete; no reader coverage claim is valid" :
         !passCaptureVerified ? "Native pass capture is incomplete; no replacement coverage proof is valid" :
         !snapshotsActive ? "Native snapshot renderer did not stay active; no GPU batching performance verdict is valid" :
@@ -783,6 +790,15 @@ void tick() {
         const auto path = std::getenv("CHLORIUM_AUDIT_OUTPUT");
         if (!path) return;
         report.open(path, std::ios::trunc); directory = fs::path(path).parent_path();
+        if (const auto expected = std::getenv("CHLORIUM_EXPECTED_SAVE_DIR")) {
+            std::error_code error;
+            const auto writable = CCFileUtils::sharedFileUtils()->getWritablePath();
+            const bool isolated = fs::equivalent(expected, geode::dirs::getSaveDir().native(), error) &&
+                fs::equivalent(expected, fs::u8path(writable), error);
+            line(fmt::format("{{\"event\":\"save_isolation\",\"verified\":{}}}", isolated));
+            if (!isolated) { stop(false, "Unexpected GD or Geode save directory"); return; }
+        }
+        disableCameraShake = std::getenv("CHLORIUM_KEEP_CAMERA_SHAKE") == nullptr;
         frameWatch.open(std::string(path), [](const std::string& event) { line(event); });
         stopRequestPath = std::string(path) + ".stop-request";
         frameTrace.open(std::string(path) + ".frames.csv", std::ios::trunc);
@@ -860,6 +876,11 @@ void tick() {
         if ((production != nullptr) != !chloriumAuditUseNative() || (production && !productionEnabled)) {
             stop(false, "Production mod presence/setting does not match requested comparison"); return;
         }
+#if defined(CHLORIUM_AREA_WORK_CENSUS) && defined(CHLORIUM_CANONICAL_AUDIT_V10)
+        if (!canonicalCoreActive()) {
+            stop(false, "Area code does not match the requested GD 2.2091 variant"); return;
+        }
+#endif
         const auto atlasDraw = reinterpret_cast<uintptr_t>(GetProcAddress(GetModuleHandleW(L"libcocos2d.dll"),
             "?drawNumberOfQuads@CCTextureAtlas@cocos2d@@QEAAXII@Z"));
         constexpr bool captureProfile =
@@ -978,7 +999,7 @@ void tick() {
         level->m_songIDs = sourceLevel->m_songIDs;
         level->m_sfxIDs = sourceLevel->m_sfxIDs;
         level->m_lowDetailModeToggled = false;
-        level->m_disableShakeToggled = true;
+        level->m_disableShakeToggled = disableCameraShake;
         line(fmt::format("{{\"event\":\"compatibility\",\"game_version\":{},\"level_version\":{},\"two_player\":{},\"auto\":{},\"max_deaths\":2}}",
             level->m_gameVersion, level->m_levelVersion, level->m_twoPlayerMode, level->m_autoLevel));
         line(fmt::format("{{\"event\":\"loading\",\"level\":{}}}", allowedLevel));
@@ -1001,10 +1022,10 @@ void tick() {
         return;
     }
     if (!scene->getChildByTag(0x43484c42)) {
-        line(fmt::format("{{\"event\":\"test_quality\",\"low_detail_requested\":false,\"disable_shake_requested\":true,\"low_detail_effective\":{},\"skip_camera_shake_effective\":{}}}",
-            play->m_lowDetailMode, play->m_skipCameraShake));
-        if (play->m_lowDetailMode || !play->m_skipCameraShake) {
-            finish(false, "Full detail / no shake test settings were not applied"); return;
+        line(fmt::format("{{\"event\":\"test_quality\",\"low_detail_requested\":false,\"disable_shake_requested\":{},\"low_detail_effective\":{},\"skip_camera_shake_effective\":{}}}",
+            disableCameraShake, play->m_lowDetailMode, play->m_skipCameraShake));
+        if (play->m_lowDetailMode || play->m_skipCameraShake != disableCameraShake) {
+            finish(false, "Requested detail or camera settings were not applied"); return;
         }
         // Observe the final scene, after the level's shader/post-effect pass.
         auto begin = new BeginNode; begin->init(); begin->autorelease(); scene->addChild(begin, INT_MIN, 0x43484c42);
@@ -1034,7 +1055,7 @@ void tick() {
         modeLabel->setPosition({CCDirector::get()->getWinSize().width - 8, 29});
         modeLabel->setColor(chloriumAuditUseNative() ? ccColor3B{180,215,255} : ccColor3B{160,255,190});
         scene->addChild(modeLabel, INT_MAX);
-        auto qualityLabel = CCLabelBMFont::create("LDM OFF / SHAKE OFF", "bigFont.fnt");
+        auto qualityLabel = CCLabelBMFont::create(disableCameraShake ? "LDM OFF / SHAKE OFF" : "LDM OFF / SHAKE ON", "bigFont.fnt");
         qualityLabel->setScale(.22f); qualityLabel->setAnchorPoint({1,0});
         qualityLabel->setPosition({CCDirector::get()->getWinSize().width - 8, 46});
         scene->addChild(qualityLabel, INT_MAX);
@@ -1267,6 +1288,9 @@ class $modify(AutoBenchmarkDirector, CCDisplayLinkDirector) {
         const auto before = Clock::now(); draws = 0; capturedThisFrame = false; verifiedThisFrame = false;
         mathVerifiedThisFrame = false;
         frameHadContext = false; issuedQuery = -1; ++frameSequence;
+#ifdef CHLORIUM_AREA_WORK_CENSUS
+        beginAreaCensusFrame(frameSequence);
+#endif
         foregroundBeforeFrame = foregroundIsGame();
         if (running) BProfiler::beginFrameSampling(!targeted || inTarget(PlayLayer::get()));
 #ifdef CHLORIUM_NATIVE_PASS_CAPTURE
