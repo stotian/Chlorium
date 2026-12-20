@@ -144,11 +144,13 @@ def metadata(path):
                                "skip_camera_shake_effective": quality["skip_camera_shake_effective"]}
 
 
-def frames(path, observed):
+def frames(path, observed, diagnostic_only_unfocused=False):
     result = {}
     total = 0
     previous_percent = None
     verified_below_window = False
+    preceding = None
+    focused = unfocused = 0
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         numeric = {"elapsed", "game_time", "percent", "cpu_ms", "frame_ms", "raw_frame_ms", "update_ms",
@@ -176,23 +178,38 @@ def frames(path, observed):
             require(percent <= 100, "frame percent exceeds 100")
             if percent < 96:
                 require(not result, "progress fell below the census window")
-                verified_below_window = (row["foreground"] == row["context"] == "1" and row["paused"] == "0"
-                                         and row["dead1"] == row["dead2"] == "0" and int(row["draws"]) > 0)
+                safe = (row["context"] == "1" and row["paused"] == "0"
+                        and row["dead1"] == row["dead2"] == "0" and int(row["draws"]) > 0)
+                verified_below_window = safe and (row["foreground"] == "1" or
+                    (diagnostic_only_unfocused and row["included"] == "0"
+                     and row["reason"] == "unfocused|area_work_diagnostic"))
+                preceding = {"frame": frame, "percent": percent, "foreground": row["foreground"] == "1",
+                             "context": row["context"] == "1", "paused": row["paused"] == "1",
+                             "dead": row["dead1"] == "1" or row["dead2"] == "1", "draws": int(row["draws"]),
+                             "reason": row["reason"]}
                 previous_percent = percent
                 continue
             require(verified_below_window, "no verified progress before the census window")
             require(previous_percent is not None and percent + PERCENT_TOLERANCE >= previous_percent,
                     "progress moved backward in census window")
             require(frame == preceding_frame + 1, "gap in diagnostic CSV frames")
-            require(row["foreground"] == row["context"] == "1" and row["paused"] == "0"
+            reason = ("area_work_diagnostic" if row["foreground"] == "1" else
+                      "unfocused|area_work_diagnostic")
+            require((row["foreground"] == "1" or diagnostic_only_unfocused) and row["context"] == "1"
+                    and row["paused"] == "0"
                     and row["dead1"] == row["dead2"] == "0" and int(row["draws"]) > 0
-                    and row["included"] == "0" and row["reason"] == "area_work_diagnostic",
+                    and row["included"] == "0" and row["reason"] == reason,
                     f"invalid diagnostic frame {frame}")
+            focused += row["foreground"] == "1"
+            unfocused += row["foreground"] == "0"
             result[frame] = (previous_percent, percent, number(float(row["area_ms"]), "frame area_ms"))
             previous_percent = percent
     require(total == observed and result, "CSV coverage mismatch or empty window")
     require(previous_percent >= 99, "CSV does not reach final portion of level")
-    return result
+    return result, {"scope": "CSV frames at or above 96 percent and preceding frame",
+                    "status": "verified" if not unfocused and preceding["foreground"] else "unverified",
+                    "frames": len(result), "focused": focused, "unfocused": unfocused,
+                    "preceding_frame": preceding}
 
 
 def empty():
@@ -223,9 +240,9 @@ def shares(summary):
     return summary
 
 
-def analyze(path):
+def analyze(path, diagnostic_only_unfocused=False):
     enabled, observed, quality = metadata(path)
-    frame_map = frames(Path(str(path) + ".frames.csv"), observed)
+    frame_map, focus = frames(Path(str(path) + ".frames.csv"), observed, diagnostic_only_unfocused)
     total, bins, by_frame = empty(), {}, {}
     previous_frame = -1
     previous_director_frame = -1
@@ -288,11 +305,12 @@ def analyze(path):
             "missing census frame with positive Area time")
     peak = max(by_frame, key=lambda frame: by_frame[frame]["area_inclusive_ms"])
     return {"schema": 2, "level": LEVEL, "production_enabled": enabled,
+            "diagnostic_only": True, "performance_eligible": False,
             "joined_audit_frames": len(by_frame), "diagnostic_csv_frames": len(frame_map),
             "peak_area_frame": {"audit_frame": peak, "end_percent": frame_map[peak][1],
                                 "csv_area_ms": frame_map[peak][2], "census": shares(by_frame[peak])},
             "test_quality": quality,
-            "focus_verification": {"scope": "CSV frames at or above 96 percent", "frames": len(frame_map)},
+            "focus_verification": focus,
             "boundary": {"first_csv_frame": boundary, "census_present": boundary in by_frame,
                          "note": "The first CSV frame may cross 96% after its final Area phase."},
             "range_percent": {"first": first, "last": last, "min": minimum, "max": maximum},
@@ -302,9 +320,12 @@ def analyze(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("orbit", type=Path, help="path to orbit.jsonl")
+    parser.add_argument("--diagnostic-only-unfocused", action="store_true",
+                        help="inspect unfocused frames for diagnostic scope counts only")
     args = parser.parse_args()
     try:
-        print(json.dumps(analyze(args.orbit), separators=(",", ":"), allow_nan=False))
+        print(json.dumps(analyze(args.orbit, args.diagnostic_only_unfocused),
+                         separators=(",", ":"), allow_nan=False))
     except (OSError, ValueError, KeyError, TypeError, OverflowError, csv.Error) as error:
         print(f"Invalid capture: {error}", file=sys.stderr)
         return 1

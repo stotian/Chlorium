@@ -59,6 +59,23 @@ utilise ce constat pour cibler la capture, sans classer les versions.
 Le relevé historique limité à 96–97 % ne couvre donc pas les plus gros
 pics. Voir les [contrôles et limites du diagnostic](../research/R4-08/DECISION.md).
 
+### GD 2.2091 avec Chlorium et Geode 6.0.0
+
+La [capture instrumentée du port](../research/R4-08/orbit-2091-diagnostic.json)
+a atteint la fin normale sans mort. Sur les 12 images de la fenêtre 96–100 %,
+le poste le plus coûteux est `transformAreaObjects` (47,69 % du temps Area
+mesuré en exclusif). Viennent ensuite les déplacements de groupe (22,75 %)
+et le traitement des transformations hors appels imbriqués (16,87 %).
+À l'image 5914, 317 phases physiques proposent 3 925 membres chacune en
+moyenne à `transformAreaObjects`, soit 1 244 225 visites potentielles.
+L'image 5915 cumule 388 phases mais seulement 109 118 membres proposés.
+Le contenu des phases compte autant que leur répétition pour identifier le pic.
+
+Le journal marque toutes les images hors premier plan. La passe renseigne
+sur les appels observés sous instrumentation. Elle est exclue des mesures
+de gains, des comparaisons de frametimes et de la validation visuelle.
+Les 84,20 ms de la trace historique ne constituent pas son témoin.
+
 ## Corrections de cette iteration
 
 - Suppression d'une interception incorrecte d'une fonction vide du moteur,

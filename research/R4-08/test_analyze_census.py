@@ -95,6 +95,34 @@ class CensusTests(unittest.TestCase):
         self.write_capture()
         self.assertTrue(census.analyze(self.orbit)["production_enabled"])
 
+    def test_unfocused_requires_explicit_diagnostic_mode(self):
+        for row in self.csv_rows:
+            row.update(foreground=0, reason="unfocused|area_work_diagnostic")
+        self.write_capture()
+        with self.assertRaises(ValueError):
+            census.analyze(self.orbit)
+        result = census.analyze(self.orbit, diagnostic_only_unfocused=True)
+        self.assertTrue(result["diagnostic_only"])
+        self.assertFalse(result["performance_eligible"])
+        focus = result["focus_verification"]
+        self.assertEqual((focus["status"], focus["focused"], focus["unfocused"]), ("unverified", 0, 3))
+        self.assertEqual(focus["preceding_frame"]["frame"], 9)
+        self.csv_rows[1].update(paused=1, reason="unfocused|paused|area_work_diagnostic")
+        self.write_capture()
+        with self.assertRaises(ValueError):
+            census.analyze(self.orbit, diagnostic_only_unfocused=True)
+
+    def test_unfocused_mode_rejects_other_exclusions(self):
+        for field in ("paused", "dead1", "dead2", "context", "draws"):
+            with self.subTest(field=field):
+                self.setUp()
+                row = self.csv_rows[0]
+                row.update(foreground=0, reason="unfocused|area_work_diagnostic")
+                row[field] = 1 if field in ("paused", "dead1", "dead2") else 0
+                self.write_capture()
+                with self.assertRaises(ValueError):
+                    census.analyze(self.orbit, diagnostic_only_unfocused=True)
+
     def test_identical_quality_before_window(self):
         self.events.insert(-2, self.event("test_quality").copy())
         self.write_capture()

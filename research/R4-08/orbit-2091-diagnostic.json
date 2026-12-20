@@ -1,0 +1,950 @@
+{
+  "source": "Orbit 133260800, GD 2.2091, Geode 6.0.0, Windows x64",
+  "diagnostic_only": true,
+  "performance_eligible": false,
+  "focus_verified": false,
+  "exclusion": "unfocused|area_work_diagnostic",
+  "coverage_note": "Extract of 12 instrumented frames. Full trace remains local. The first frame crosses the 96 percent threshold.",
+  "source_sha256": {
+    "orbit.jsonl": "add4cd5472a767e3f83a22101e5aebf029996db3a8ae8df2fb34924a5b9563f1",
+    "orbit.jsonl.frames.csv": "7188f8a1b6ba5d739969f17932c546a3a4e8075641f9aa50ef39f5238c8ea880",
+    "orbit.jsonl.area-work.jsonl": "5eaa4b3fc771fd2d2f6fbcbc42131cfe0016bd935e4df657b4db0152193aaffd"
+  },
+  "packages": [
+    {
+      "file": "geode.node-ids.geode",
+      "Hash": "AE4F7B0C8A327B6F01313EDA5A03AB6C40AB3F7351ECD13B687491E8EEAC98A7"
+    },
+    {
+      "file": "local.chlorium.audit.geode",
+      "Hash": "6D59882FD33490540F1B01796F8F7D0A43013522F060F0782470784F6758A1BB"
+    },
+    {
+      "file": "local.chlorium.geode",
+      "Hash": "EEF3E5D1EF713BF177AEA5D1A81FD5F2C6104C530BF9BDDD647BB8F1E3DA7F2C"
+    }
+  ],
+  "events": [
+    {
+      "event": "save_isolation",
+      "verified": true
+    },
+    {
+      "event": "started",
+      "level": 133260800,
+      "native": false,
+      "seconds_limit": 600,
+      "collisions": "native",
+      "noclip": false
+    },
+    {
+      "event": "comparison_variant",
+      "measurement_only": true,
+      "production_loaded": true,
+      "production_enabled": true,
+      "production_version": "v0.3.0-alpha.6"
+    },
+    {
+      "event": "frame_pacing",
+      "target_fps": 120,
+      "interval_seconds": 0.008333333767950535,
+      "swap_interval": 0,
+      "verified": true
+    },
+    {
+      "event": "level_identity",
+      "preserve_source_id": true,
+      "source_id": 133260800,
+      "effective_id": 133260800,
+      "dont_save": true
+    },
+    {
+      "event": "compatibility",
+      "game_version": 22,
+      "level_version": 7,
+      "two_player": false,
+      "auto": false,
+      "max_deaths": 2
+    },
+    {
+      "event": "level_objects",
+      "level": 133260800,
+      "objects": 310994
+    },
+    {
+      "event": "test_quality",
+      "low_detail_requested": false,
+      "disable_shake_requested": false,
+      "low_detail_effective": false,
+      "skip_camera_shake_effective": false
+    },
+    {
+      "event": "canonical_core_v10",
+      "percent": 100,
+      "native": false,
+      "active": true,
+      "inactive_frames": 0
+    },
+    {
+      "event": "coverage",
+      "completed": true,
+      "targeted": false,
+      "target_completed": false,
+      "target_from": 0,
+      "target_to": 100,
+      "deaths": 0,
+      "observed_frames": 5770,
+      "excluded_frames": 5770,
+      "gpu_pending": 0,
+      "renderer_inactive_frames": 0,
+      "cpu_profile": ""
+    },
+    {
+      "event": "finished",
+      "success": true,
+      "reason": "Auto level reached its normal completion"
+    }
+  ],
+  "frames": [
+    {
+      "end_percent": 96.072754,
+      "csv_area_ms": 7.087,
+      "draws": 1,
+      "context": 1,
+      "foreground": 0,
+      "paused": 0,
+      "sample": {
+        "schema": 2,
+        "phase": 0,
+        "percent": 96.00267791748047,
+        "area_inclusive_ms": 3.4623,
+        "area_exclusive_ms": 0.5389,
+        "value_calls": 168,
+        "visible": true,
+        "audit_frame": 5904,
+        "transform_reset_calls": 4,
+        "transform_reset_members": 170,
+        "director_frame": 5906,
+        "physics_phases": 24,
+        "visible_phases": 1,
+        "dt_sum": 0.10000000521540642,
+        "window_ended": true,
+        "capacity_exceeded": false,
+        "stages": [
+          {
+            "name": "move_group",
+            "calls": 48,
+            "members": 24,
+            "value_calls": 24,
+            "inclusive_ms": 0.06559999999999999,
+            "exclusive_ms": 0.06559999999999999
+          },
+          {
+            "name": "rotate_group",
+            "calls": 96,
+            "members": 48,
+            "value_calls": 48,
+            "inclusive_ms": 0.4834999999999997,
+            "exclusive_ms": 0.4834999999999997
+          },
+          {
+            "name": "transform_group",
+            "calls": 192,
+            "members": 96,
+            "value_calls": 96,
+            "inclusive_ms": 2.3743000000000016,
+            "exclusive_ms": 0.22159999999999996
+          },
+          {
+            "name": "tint_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_objects",
+            "calls": 96,
+            "members": 4080,
+            "value_calls": 0,
+            "inclusive_ms": 2.1526999999999985,
+            "exclusive_ms": 2.1526999999999985
+          }
+        ],
+        "diagnostic_only": true,
+        "native_calls_preserved": true
+      }
+    },
+    {
+      "end_percent": 96.182434,
+      "csv_area_ms": 26.1305,
+      "draws": 1,
+      "context": 1,
+      "foreground": 0,
+      "paused": 0,
+      "sample": {
+        "schema": 2,
+        "phase": 1,
+        "percent": 96.0758056640625,
+        "area_inclusive_ms": 26.219700000000003,
+        "area_exclusive_ms": 4.3834,
+        "value_calls": 1872,
+        "visible": true,
+        "audit_frame": 5905,
+        "transform_reset_calls": 85,
+        "transform_reset_members": 3871,
+        "director_frame": 5907,
+        "physics_phases": 36,
+        "visible_phases": 1,
+        "dt_sum": 0.15000000782310963,
+        "window_ended": true,
+        "capacity_exceeded": false,
+        "stages": [
+          {
+            "name": "move_group",
+            "calls": 1692,
+            "members": 9326,
+            "value_calls": 846,
+            "inclusive_ms": 2.4217000000000226,
+            "exclusive_ms": 2.4217000000000226
+          },
+          {
+            "name": "rotate_group",
+            "calls": 144,
+            "members": 72,
+            "value_calls": 72,
+            "inclusive_ms": 1.2380999999999998,
+            "exclusive_ms": 1.2380999999999998
+          },
+          {
+            "name": "transform_group",
+            "calls": 2508,
+            "members": 19864,
+            "value_calls": 954,
+            "inclusive_ms": 18.176499999999788,
+            "exclusive_ms": 2.0903999999999807
+          },
+          {
+            "name": "tint_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_objects",
+            "calls": 954,
+            "members": 43130,
+            "value_calls": 0,
+            "inclusive_ms": 16.086099999999988,
+            "exclusive_ms": 16.086099999999988
+          }
+        ],
+        "diagnostic_only": true,
+        "native_calls_preserved": true
+      }
+    },
+    {
+      "end_percent": 96.292122,
+      "csv_area_ms": 79.6155,
+      "draws": 1,
+      "context": 1,
+      "foreground": 0,
+      "paused": 0,
+      "sample": {
+        "schema": 2,
+        "phase": 2,
+        "percent": 96.18548583984375,
+        "area_inclusive_ms": 79.72660000000005,
+        "area_exclusive_ms": 12.4237,
+        "value_calls": 6084,
+        "visible": true,
+        "audit_frame": 5906,
+        "transform_reset_calls": 85,
+        "transform_reset_members": 3871,
+        "director_frame": 5908,
+        "physics_phases": 36,
+        "visible_phases": 1,
+        "dt_sum": 0.15000000782310963,
+        "window_ended": true,
+        "capacity_exceeded": false,
+        "stages": [
+          {
+            "name": "move_group",
+            "calls": 5904,
+            "members": 33480,
+            "value_calls": 2952,
+            "inclusive_ms": 7.867399999999841,
+            "exclusive_ms": 7.867399999999841
+          },
+          {
+            "name": "rotate_group",
+            "calls": 144,
+            "members": 72,
+            "value_calls": 72,
+            "inclusive_ms": 1.6896999999999986,
+            "exclusive_ms": 1.6896999999999986
+          },
+          {
+            "name": "transform_group",
+            "calls": 8280,
+            "members": 71136,
+            "value_calls": 3060,
+            "inclusive_ms": 57.7458000000041,
+            "exclusive_ms": 7.046199999999884
+          },
+          {
+            "name": "tint_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_objects",
+            "calls": 3060,
+            "members": 139356,
+            "value_calls": 0,
+            "inclusive_ms": 50.6995999999995,
+            "exclusive_ms": 50.6995999999995
+          }
+        ],
+        "diagnostic_only": true,
+        "native_calls_preserved": true
+      }
+    },
+    {
+      "end_percent": 96.432266,
+      "csv_area_ms": 97.6558,
+      "draws": 1,
+      "context": 1,
+      "foreground": 0,
+      "paused": 0,
+      "sample": {
+        "schema": 2,
+        "phase": 3,
+        "percent": 96.295166015625,
+        "area_inclusive_ms": 97.80669999999999,
+        "area_exclusive_ms": 15.159600000000001,
+        "value_calls": 7774,
+        "visible": true,
+        "audit_frame": 5907,
+        "transform_reset_calls": 85,
+        "transform_reset_members": 3871,
+        "director_frame": 5909,
+        "physics_phases": 46,
+        "visible_phases": 1,
+        "dt_sum": 0.1916666766628623,
+        "window_ended": true,
+        "capacity_exceeded": false,
+        "stages": [
+          {
+            "name": "move_group",
+            "calls": 7544,
+            "members": 42780,
+            "value_calls": 3772,
+            "inclusive_ms": 10.688599999999491,
+            "exclusive_ms": 10.688599999999491
+          },
+          {
+            "name": "rotate_group",
+            "calls": 184,
+            "members": 92,
+            "value_calls": 92,
+            "inclusive_ms": 1.9486999999999979,
+            "exclusive_ms": 1.9486999999999979
+          },
+          {
+            "name": "transform_group",
+            "calls": 10580,
+            "members": 90896,
+            "value_calls": 3910,
+            "inclusive_ms": 70.00980000000604,
+            "exclusive_ms": 8.56709999999967
+          },
+          {
+            "name": "tint_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_objects",
+            "calls": 3910,
+            "members": 178066,
+            "value_calls": 0,
+            "inclusive_ms": 61.442699999999746,
+            "exclusive_ms": 61.442699999999746
+          }
+        ],
+        "diagnostic_only": true,
+        "native_calls_preserved": true
+      }
+    },
+    {
+      "end_percent": 96.599838,
+      "csv_area_ms": 113.6036,
+      "draws": 1,
+      "context": 1,
+      "foreground": 0,
+      "paused": 0,
+      "sample": {
+        "schema": 2,
+        "phase": 4,
+        "percent": 96.43531799316406,
+        "area_inclusive_ms": 113.8194,
+        "area_exclusive_ms": 17.727999999999998,
+        "value_calls": 9295,
+        "visible": true,
+        "audit_frame": 5908,
+        "transform_reset_calls": 85,
+        "transform_reset_members": 3871,
+        "director_frame": 5910,
+        "physics_phases": 55,
+        "visible_phases": 1,
+        "dt_sum": 0.2291666786186397,
+        "window_ended": true,
+        "capacity_exceeded": false,
+        "stages": [
+          {
+            "name": "move_group",
+            "calls": 9020,
+            "members": 51150,
+            "value_calls": 4510,
+            "inclusive_ms": 11.770899999999454,
+            "exclusive_ms": 11.770899999999454
+          },
+          {
+            "name": "rotate_group",
+            "calls": 220,
+            "members": 110,
+            "value_calls": 110,
+            "inclusive_ms": 2.3874999999999997,
+            "exclusive_ms": 2.3874999999999997
+          },
+          {
+            "name": "transform_group",
+            "calls": 12650,
+            "members": 108680,
+            "value_calls": 4675,
+            "inclusive_ms": 81.93300000000755,
+            "exclusive_ms": 9.871099999999272
+          },
+          {
+            "name": "tint_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_objects",
+            "calls": 4675,
+            "members": 212905,
+            "value_calls": 0,
+            "inclusive_ms": 72.06189999999968,
+            "exclusive_ms": 72.06189999999968
+          }
+        ],
+        "diagnostic_only": true,
+        "native_calls_preserved": true
+      }
+    },
+    {
+      "end_percent": 96.810066,
+      "csv_area_ms": 157.675,
+      "draws": 1,
+      "context": 1,
+      "foreground": 0,
+      "paused": 0,
+      "sample": {
+        "schema": 2,
+        "phase": 5,
+        "percent": 96.60289001464844,
+        "area_inclusive_ms": 157.93,
+        "area_exclusive_ms": 24.8487,
+        "value_calls": 11661,
+        "visible": true,
+        "audit_frame": 5909,
+        "transform_reset_calls": 85,
+        "transform_reset_members": 3871,
+        "director_frame": 5911,
+        "physics_phases": 69,
+        "visible_phases": 1,
+        "dt_sum": 0.28750001499429345,
+        "window_ended": true,
+        "capacity_exceeded": false,
+        "stages": [
+          {
+            "name": "move_group",
+            "calls": 11316,
+            "members": 64170,
+            "value_calls": 5658,
+            "inclusive_ms": 16.99319999999892,
+            "exclusive_ms": 16.99319999999892
+          },
+          {
+            "name": "rotate_group",
+            "calls": 276,
+            "members": 138,
+            "value_calls": 138,
+            "inclusive_ms": 3.5851000000000055,
+            "exclusive_ms": 3.5851000000000055
+          },
+          {
+            "name": "transform_group",
+            "calls": 15870,
+            "members": 136344,
+            "value_calls": 5865,
+            "inclusive_ms": 112.5030000000129,
+            "exclusive_ms": 14.104699999998425
+          },
+          {
+            "name": "tint_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_objects",
+            "calls": 5865,
+            "members": 267099,
+            "value_calls": 0,
+            "inclusive_ms": 98.39829999999934,
+            "exclusive_ms": 98.39829999999934
+          }
+        ],
+        "diagnostic_only": true,
+        "native_calls_preserved": true
+      }
+    },
+    {
+      "end_percent": 97.175674,
+      "csv_area_ms": 232.4608,
+      "draws": 1,
+      "context": 1,
+      "foreground": 0,
+      "paused": 0,
+      "sample": {
+        "schema": 2,
+        "phase": 6,
+        "percent": 96.8131103515625,
+        "area_inclusive_ms": 232.81490000000008,
+        "area_exclusive_ms": 37.03939999999999,
+        "value_calls": 35095,
+        "visible": true,
+        "audit_frame": 5910,
+        "transform_reset_calls": 83,
+        "transform_reset_members": 3805,
+        "director_frame": 5912,
+        "physics_phases": 120,
+        "visible_phases": 1,
+        "dt_sum": 0.5000000260770321,
+        "window_ended": true,
+        "capacity_exceeded": false,
+        "stages": [
+          {
+            "name": "move_group",
+            "calls": 19680,
+            "members": 111600,
+            "value_calls": 24703,
+            "inclusive_ms": 28.28159999999874,
+            "exclusive_ms": 28.28159999999874
+          },
+          {
+            "name": "rotate_group",
+            "calls": 480,
+            "members": 240,
+            "value_calls": 240,
+            "inclusive_ms": 3.981200000000012,
+            "exclusive_ms": 3.981200000000012
+          },
+          {
+            "name": "transform_group",
+            "calls": 27504,
+            "members": 237072,
+            "value_calls": 10152,
+            "inclusive_ms": 163.51270000002253,
+            "exclusive_ms": 20.111199999999904
+          },
+          {
+            "name": "tint_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_objects",
+            "calls": 10152,
+            "members": 462936,
+            "value_calls": 0,
+            "inclusive_ms": 143.40150000000037,
+            "exclusive_ms": 143.40150000000037
+          }
+        ],
+        "diagnostic_only": true,
+        "native_calls_preserved": true
+      }
+    },
+    {
+      "end_percent": 97.714951,
+      "csv_area_ms": 370.0049,
+      "draws": 1,
+      "context": 1,
+      "foreground": 0,
+      "paused": 0,
+      "sample": {
+        "schema": 2,
+        "phase": 7,
+        "percent": 97.17871856689453,
+        "area_inclusive_ms": 370.4364000000001,
+        "area_exclusive_ms": 54.74969999999998,
+        "value_calls": 165477,
+        "visible": true,
+        "audit_frame": 5911,
+        "transform_reset_calls": 84,
+        "transform_reset_members": 4029,
+        "director_frame": 5913,
+        "physics_phases": 177,
+        "visible_phases": 1,
+        "dt_sum": 0.7375000384636223,
+        "window_ended": true,
+        "capacity_exceeded": false,
+        "stages": [
+          {
+            "name": "move_group",
+            "calls": 29142,
+            "members": 164686,
+            "value_calls": 92753,
+            "inclusive_ms": 60.01070000001195,
+            "exclusive_ms": 60.01070000001195
+          },
+          {
+            "name": "rotate_group",
+            "calls": 708,
+            "members": 354,
+            "value_calls": 284,
+            "inclusive_ms": 3.6881000000000133,
+            "exclusive_ms": 3.6881000000000133
+          },
+          {
+            "name": "transform_group",
+            "calls": 40078,
+            "members": 349436,
+            "value_calls": 72440,
+            "inclusive_ms": 251.98790000004124,
+            "exclusive_ms": 48.6907000000049
+          },
+          {
+            "name": "tint_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_objects",
+            "calls": 14659,
+            "members": 678721,
+            "value_calls": 0,
+            "inclusive_ms": 203.2972000000025,
+            "exclusive_ms": 203.2972000000025
+          }
+        ],
+        "diagnostic_only": true,
+        "native_calls_preserved": true
+      }
+    },
+    {
+      "end_percent": 98.235939,
+      "csv_area_ms": 686.6598,
+      "draws": 1,
+      "context": 1,
+      "foreground": 0,
+      "paused": 0,
+      "sample": {
+        "schema": 2,
+        "phase": 8,
+        "percent": 97.7179946899414,
+        "area_inclusive_ms": 687.3029000000001,
+        "area_exclusive_ms": 93.5021,
+        "value_calls": 398418,
+        "visible": true,
+        "audit_frame": 5912,
+        "transform_reset_calls": 82,
+        "transform_reset_members": 3925,
+        "director_frame": 5914,
+        "physics_phases": 171,
+        "visible_phases": 1,
+        "dt_sum": 0.7125000371597707,
+        "window_ended": true,
+        "capacity_exceeded": false,
+        "stages": [
+          {
+            "name": "move_group",
+            "calls": 28557,
+            "members": 159372,
+            "value_calls": 127352,
+            "inclusive_ms": 136.81330000002856,
+            "exclusive_ms": 136.81330000002856
+          },
+          {
+            "name": "rotate_group",
+            "calls": 348,
+            "members": 174,
+            "value_calls": 174,
+            "inclusive_ms": 4.63540000000001,
+            "exclusive_ms": 4.63540000000001
+          },
+          {
+            "name": "transform_group",
+            "calls": 38652,
+            "members": 337557,
+            "value_calls": 270892,
+            "inclusive_ms": 452.3520999999219,
+            "exclusive_ms": 149.9033000000316
+          },
+          {
+            "name": "tint_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_objects",
+            "calls": 14196,
+            "members": 680223,
+            "value_calls": 0,
+            "inclusive_ms": 302.44880000000063,
+            "exclusive_ms": 302.44880000000063
+          }
+        ],
+        "diagnostic_only": true,
+        "native_calls_preserved": true
+      }
+    },
+    {
+      "end_percent": 99.0159,
+      "csv_area_ms": 977.7777,
+      "draws": 1,
+      "context": 1,
+      "foreground": 0,
+      "paused": 0,
+      "sample": {
+        "schema": 2,
+        "phase": 9,
+        "percent": 98.23898315429688,
+        "area_inclusive_ms": 978.6060000000003,
+        "area_exclusive_ms": 107.35529999999999,
+        "value_calls": 595321,
+        "visible": true,
+        "audit_frame": 5913,
+        "transform_reset_calls": 82,
+        "transform_reset_members": 3925,
+        "director_frame": 5915,
+        "physics_phases": 256,
+        "visible_phases": 1,
+        "dt_sum": 1.0666667222976685,
+        "window_ended": true,
+        "capacity_exceeded": false,
+        "stages": [
+          {
+            "name": "move_group",
+            "calls": 42752,
+            "members": 238592,
+            "value_calls": 191389,
+            "inclusive_ms": 273.5571000000165,
+            "exclusive_ms": 273.5571000000165
+          },
+          {
+            "name": "rotate_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_group",
+            "calls": 57344,
+            "members": 505088,
+            "value_calls": 403932,
+            "inclusive_ms": 597.6935999997883,
+            "exclusive_ms": 195.46890000004228
+          },
+          {
+            "name": "tint_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_objects",
+            "calls": 20992,
+            "members": 1004800,
+            "value_calls": 0,
+            "inclusive_ms": 402.22470000000084,
+            "exclusive_ms": 402.22470000000084
+          }
+        ],
+        "diagnostic_only": true,
+        "native_calls_preserved": true
+      }
+    },
+    {
+      "end_percent": 99.98172,
+      "csv_area_ms": 1125.4964,
+      "draws": 1,
+      "context": 1,
+      "foreground": 0,
+      "paused": 0,
+      "sample": {
+        "schema": 2,
+        "phase": 10,
+        "percent": 99.01895141601562,
+        "area_inclusive_ms": 1126.3997000000002,
+        "area_exclusive_ms": 106.44620000000002,
+        "value_calls": 695912,
+        "visible": true,
+        "audit_frame": 5914,
+        "transform_reset_calls": 82,
+        "transform_reset_members": 3925,
+        "director_frame": 5916,
+        "physics_phases": 317,
+        "visible_phases": 1,
+        "dt_sum": 1.3208334022201598,
+        "window_ended": true,
+        "capacity_exceeded": false,
+        "stages": [
+          {
+            "name": "move_group",
+            "calls": 52939,
+            "members": 295444,
+            "value_calls": 257409,
+            "inclusive_ms": 331.12179999994294,
+            "exclusive_ms": 331.12179999994294
+          },
+          {
+            "name": "rotate_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_group",
+            "calls": 71008,
+            "members": 625441,
+            "value_calls": 438503,
+            "inclusive_ms": 688.8316999996916,
+            "exclusive_ms": 211.59170000004644
+          },
+          {
+            "name": "tint_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_objects",
+            "calls": 25994,
+            "members": 1244225,
+            "value_calls": 0,
+            "inclusive_ms": 477.2399999999973,
+            "exclusive_ms": 477.2399999999973
+          }
+        ],
+        "diagnostic_only": true,
+        "native_calls_preserved": true
+      }
+    },
+    {
+      "end_percent": 100.0,
+      "csv_area_ms": 115.9931,
+      "draws": 1,
+      "context": 1,
+      "foreground": 0,
+      "paused": 0,
+      "sample": {
+        "schema": 2,
+        "phase": 11,
+        "percent": 99.9847640991211,
+        "area_inclusive_ms": 116.44210000000001,
+        "area_exclusive_ms": 8.619100000000005,
+        "value_calls": 14022,
+        "visible": true,
+        "audit_frame": 5915,
+        "transform_reset_calls": 1,
+        "transform_reset_members": 224,
+        "director_frame": 5917,
+        "physics_phases": 388,
+        "visible_phases": 1,
+        "dt_sum": 1.6166667509824038,
+        "window_ended": true,
+        "capacity_exceeded": false,
+        "stages": [
+          {
+            "name": "move_group",
+            "calls": 2912,
+            "members": 6738,
+            "value_calls": 5540,
+            "inclusive_ms": 28.345299999999813,
+            "exclusive_ms": 28.345299999999813
+          },
+          {
+            "name": "rotate_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_group",
+            "calls": 2108,
+            "members": 12220,
+            "value_calls": 8482,
+            "inclusive_ms": 79.47770000000003,
+            "exclusive_ms": 5.613600000000032
+          },
+          {
+            "name": "tint_group",
+            "calls": 0,
+            "members": 0,
+            "value_calls": 0,
+            "inclusive_ms": 0.0,
+            "exclusive_ms": 0.0
+          },
+          {
+            "name": "transform_objects",
+            "calls": 874,
+            "members": 109118,
+            "value_calls": 0,
+            "inclusive_ms": 73.86410000000001,
+            "exclusive_ms": 73.86410000000001
+          }
+        ],
+        "diagnostic_only": true,
+        "native_calls_preserved": true
+      }
+    }
+  ]
+}

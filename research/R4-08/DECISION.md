@@ -156,5 +156,54 @@ Avant le démarrage effectif, la seconde trace contient deux événements
 `test_quality` identiques et une remise à zéro du temps écoulé au retour
 de la fenêtre. Le harnais attend désormais que la scène courante contienne
 le PlayLayer avant d'ajouter la surimpression. Un remplacement pendant la
-mesure invalide la passe. La nouvelle DLL de diagnostic a été compilée et
-empaquetée. Le comportement en jeu de cette correction reste à confirmer.
+mesure invalide la passe. La DLL corrigée a été compilée et empaquetée.
+
+### Orbit 96–100 % avec Chlorium sur GD 2.2091
+
+La passe suivante a produit un seul événement de qualité, une fin normale
+à 100 %, aucune mort et zéro image avec le profil canonique inactif. La
+réduction de fenêtre au démarrage n'a pas été reproduite volontairement.
+Le niveau 133260800 v7 contient 310 994 objets. Détails et secousses sont
+actifs, les collisions restent natives. Geode 6.0.0 a chargé Node IDs 1.24.1,
+Chlorium v0.3.0-alpha.6 et le module de diagnostic distinct. L'[extrait de
+la trace](orbit-2091-diagnostic.json) conserve les douze échantillons, les
+identifiants d'image et les empreintes des trois journaux d'origine.
+
+**Limite de validité.** Le CSV indique `foreground=0` sur les 5 770 images.
+Les 12 images de la fenêtre ont un contexte et un dessin, aucune pause et
+aucune mort. La cause du signal de focus reste indéterminée. Le lecteur
+strict refuse la trace. Utiliser uniquement pour en examiner le contenu
+`python -B research/R4-08/analyze_census.py --diagnostic-only-unfocused <dossier>/orbit.jsonl`.
+Ce mode conserve les contrôles de complétude, de contexte, de collisions,
+de progression et de conservation des temps. Il indique le focus manquant
+et renvoie `performance_eligible=false`. Aucun A/B ni contrôle de pixels
+ne découle de ce relevé.
+
+| Portée | Appels | Membres proposés | Appels de valeur | Temps exclusif cumulé | Part |
+|---|---:|---:|---:|---:|---:|
+| `transformAreaObjects` | 105 427 | 5 024 659 | 0 | 1 903,32 ms | 47,69 % |
+| Déplacement | 211 506 | 1 177 362 | 716 908 | 907,94 ms | 22,75 % |
+| Groupe de transformation | 286 774 | 2 493 830 | 1 222 961 | 673,28 ms | 16,87 % |
+| Rotation | 2 600 | 1 300 | 1 230 | 23,64 ms | 0,59 % |
+| Teinte | 0 | 0 | 0 | 0 ms | 0 % |
+| Reste de `processAreaActions` | 1 695 phases | — | 0 | 482,79 ms | 12,10 % |
+
+La somme des temps exclusifs retrouve 3 990,97 ms instrumentées. Ne pas
+additionner le temps inclusif du groupe de transformation (2 576,60 ms)
+à celui de `transformAreaObjects`, déjà compris dedans. Le second inclut
+843 réinitialisations pour 39 358 membres. Les durées incluent le coût des
+interceptions. Le nombre de phases dépend lui-même du temps de l'image.
+
+Entre les images 5906 et 5914, le volume proposé à `transformAreaObjects`
+passe de 3 871 à 3 925 membres par phase en moyenne, tandis que le nombre
+de phases passe de 36 à 317. Les appels à `getAreaObjectValue` augmentent
+de 169 à environ 2 195 par phase. À l'image 5914, le pic cumule 1 244 225
+membres proposés et 695 912 évaluations de valeur. Ces dernières ont lieu
+dans les groupes de déplacement et de transformation. La totalité des
+appels de valeur comptés dans la fenêtre est attribuée à des groupes.
+
+Priorité à une mesure moins intrusive de ces deux coûts et au producteur
+des listes. Les tailles de tableaux ne prouvent ni un balayage spatial
+global ni une proportion élevée de rejets. Garder les phases, l'ordre des
+effets et les callbacks natifs. Aucune modification du parcours de zone
+n'est intégrée à la version standard.
