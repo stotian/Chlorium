@@ -92,3 +92,49 @@ du système a atteint 99,39 % de la limite pendant la passe (événement
 Windows 2004). Ce constat ne suffit pas à attribuer la cause de l'arrêt.
 Il manque la clôture du journal et toute la fenêtre 96–100 %. Cette passe
 ne fournit ni mesure Area en fin de niveau ni référence de performance.
+
+### Contrôles sur le port
+
+Avec la version standard `local.chlorium v0.3.0-alpha.6`, le test
+`area_division_checks --correctness-only` a comparé 1 619 360 résultats
+et états flottants sur la copie du binaire GD 2.2091. Toutes les comparaisons
+ont réussi. Ce test isole le calcul des quotients. Il ne valide ni le rendu
+ni l'ordre des effets dans un niveau.
+
+Le relevé avec le mod de production exige le profil canonique V10 actif.
+Le harnais vérifie la présence de la DLL, l'identité de GD, la configuration
+flottante et la forme complète de la routine Area. Le profil de contrôle
+exige la routine native. Un repli reste possible dans le mod normal, mais il
+invalide la comparaison du profil optimisé.
+
+### Lecture d'une capture isolée
+
+Conserver ensemble `orbit.jsonl`, `orbit.jsonl.frames.csv` et
+`orbit.jsonl.area-work.jsonl`. Pour un niveau joué depuis le début avec le
+vrai identifiant, le lanceur utilise `CHLORIUM_RESEARCH_SOURCE_LEVEL_ID=1`,
+`CHLORIUM_KEEP_CAMERA_SHAKE=1` et `CHLORIUM_EXPECTED_SAVE_DIR` pointant
+vers la sauvegarde séparée. Le contrôle des deux chemins a lieu avant la
+demande du niveau. L'exécutable et les fichiers de Geode doivent déjà être
+isolés. Ne pas utiliser le dossier Steam comme destination de test.
+
+```text
+python -B research/R4-08/analyze_census.py <dossier>/orbit.jsonl
+python -B -m unittest discover -s research/R4-08 -p test_analyze_census.py
+```
+
+Le premier programme quitte avec le code 1 si la capture est invalide.
+Il associe `audit_frame` à `frame` dans le CSV. Le compteur du directeur
+Cocos peut différer. Le seuil est lu en début de phase et en fin d'image
+dans le CSV. La première image qui franchit 96 % peut donc n'avoir aucun
+échantillon. Le rapport indique explicitement ce cas, les progressions
+observées et le nombre d'images associées. La fenêtre doit atteindre la
+tranche 99–100 % et le niveau doit se terminer normalement, sans mort.
+Le contrôle de premier plan porte sur cette fenêtre et son image précédente.
+Il ne certifie pas la continuité d'une passe de performance complète.
+
+Lire `total.stages.*.exclusive_share` et `total.root_residual_share` pour
+la répartition du temps. Le résidu du parent comprend le travail non
+instrumenté. Les visites incluent les passages répétés sur un même objet,
+y compris les réinitialisations. Le comptage ne distingue pas un test
+de zone d'une écriture de transformation et ne justifie pas à lui seul un
+index spatial.
