@@ -64,7 +64,9 @@ class $modify(CommonCCDirector, CCDirector) {
 };
 
 std::optional<std::string> readResourceFile(const fs::path& path) {
-    std::ifstream t(Mod::get()->getResourcesDir() / path, std::ios::binary | std::ios::ate);
+    const auto resourceDirectory = Mod::get()->getResourcesDir().native();
+    if (resourceDirectory.empty()) return std::nullopt;
+    std::ifstream t(fs::path(resourceDirectory) / path, std::ios::binary | std::ios::ate);
     if (!t.is_open())
         return std::nullopt;
 
