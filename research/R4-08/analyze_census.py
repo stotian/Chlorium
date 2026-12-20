@@ -226,11 +226,10 @@ def shares(summary):
 def analyze(path):
     enabled, observed, quality = metadata(path)
     frame_map = frames(Path(str(path) + ".frames.csv"), observed)
-    total, bins = empty(), {}
+    total, bins, by_frame = empty(), {}, {}
     previous_frame = -1
     previous_director_frame = -1
     first = last = minimum = maximum = None
-    seen = set()
     for index, row in enumerate(json_rows(Path(str(path) + ".area-work.jsonl"))):
         require(count(row["schema"], "schema") == 2 and count(row["phase"], "phase") == index
                 and row["window_ended"] is True
@@ -243,7 +242,6 @@ def analyze(path):
                 f"unmatched or unordered audit frame {frame}")
         previous_frame = frame
         previous_director_frame = director_frame
-        seen.add(frame)
         percent = number(row["percent"], "percent")
         require(96 <= percent <= 100, "census outside window")
         before, after, _ = frame_map[frame]
@@ -279,18 +277,23 @@ def analyze(path):
         require(close(residual + sum(stage["exclusive_ms"] for stage in stages), root),
                 "exclusive times do not conserve Area time")
         add(total, row)
-        add(bins.setdefault(int(percent), empty()), row)
+        # Match the historical CSV: progress is sampled after the frame, 100 belongs to [99, 100].
+        add(bins.setdefault(min(99, int(after)), empty()), row)
+        add(by_frame.setdefault(frame, empty()), row)
     require(total["n"] > 0, "empty census")
     require(minimum < 97 and maximum >= 99, "census does not cover the start and end of the window")
     # The first CSV frame can cross 96% after its last Area phase has run.
     boundary = next(iter(frame_map))
-    require(all(frame in seen for frame, (_, _, area_ms) in frame_map.items() if frame != boundary and area_ms > 0),
+    require(all(frame in by_frame for frame, (_, _, area_ms) in frame_map.items() if frame != boundary and area_ms > 0),
             "missing census frame with positive Area time")
+    peak = max(by_frame, key=lambda frame: by_frame[frame]["area_inclusive_ms"])
     return {"schema": 2, "level": LEVEL, "production_enabled": enabled,
-            "joined_audit_frames": len(seen), "diagnostic_csv_frames": len(frame_map),
+            "joined_audit_frames": len(by_frame), "diagnostic_csv_frames": len(frame_map),
+            "peak_area_frame": {"audit_frame": peak, "end_percent": frame_map[peak][1],
+                                "csv_area_ms": frame_map[peak][2], "census": shares(by_frame[peak])},
             "test_quality": quality,
             "focus_verification": {"scope": "CSV frames at or above 96 percent", "frames": len(frame_map)},
-            "boundary": {"first_csv_frame": boundary, "census_present": boundary in seen,
+            "boundary": {"first_csv_frame": boundary, "census_present": boundary in by_frame,
                          "note": "The first CSV frame may cross 96% after its final Area phase."},
             "range_percent": {"first": first, "last": last, "min": minimum, "max": maximum},
             "total": shares(total), "percent_bins": {str(k): shares(v) for k, v in sorted(bins.items())}}

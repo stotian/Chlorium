@@ -30,6 +30,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Python syntax
         run: python -m compileall -q tools
+      - name: Validate Orbit Area capture analysis
+        run: python -B -m unittest discover -s research/R4-08 -p test_analyze_census.py
       - name: Retained renderer CPU contracts
         shell: cmd
         run: |

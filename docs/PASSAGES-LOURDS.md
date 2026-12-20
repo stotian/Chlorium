@@ -32,6 +32,33 @@ normale et zéro mort. Cette passe instrumentée est antérieure au port 2.2091.
 Elle est distincte du relevé de 16 images conservé dans
 [`research/R4-08/census-frames.json`](../research/R4-08/census-frames.json).
 
+### Où les pics se produisent sur cette trace
+
+Le CSV `deep-before-cache` a pour SHA-256
+`09f59c6855d44d29e67596d94d75bfe534c9885e2838d9eb690a42f07b4dba75`.
+Le journal identifie le niveau 133260800, version 7, avec collisions natives.
+Sur les 37 images retenues à partir de 96 %, la médiane Area vaut 68,98 ms.
+Les quatre durées Area les plus élevées correspondent aux images 7287 à
+7290, entre 99,281 et 99,988 %. L'image 7290 cumule 276,04 ms dans Area
+pour 437,20 ms de mise à jour.
+
+| Progression en fin d'image | Images | Area moyen | Area maximal | Mise à jour moyenne | Part Area |
+|---|---:|---:|---:|---:|---:|
+| 96 à moins de 97 % | 17 | 26,24 ms | 76,41 ms | 83,48 ms | 31,4 % |
+| 97 à moins de 98 % | 6 | 94,62 ms | 122,63 ms | 212,92 ms | 44,4 % |
+| 98 à moins de 99 % | 8 | 120,08 ms | 175,46 ms | 175,11 ms | 68,6 % |
+| 99 à 100 % inclus | 6 | 190,15 ms | 276,04 ms | 309,79 ms | 61,4 % |
+
+La part Area est la somme de `area_ms` divisée par celle de `update_ms`
+dans chaque tranche. Les six dernières images retenues concentrent 36,6 %
+du temps Area de toute la fenêtre. Avec le même filtre, les quatre autres
+passes historiques complètes (`cache-fixed-first-full`, `chlorium-final`,
+`chlorium-adaptive-final`, `native-final`) ont aussi leur maximum Area dans
+la dernière tranche. Les configurations et les effectifs diffèrent. On
+utilise ce constat pour cibler la capture, sans classer les versions.
+Le relevé historique limité à 96–97 % ne couvre donc pas les plus gros
+pics. Voir les [contrôles et limites du diagnostic](../research/R4-08/DECISION.md).
+
 ## Corrections de cette iteration
 
 - Suppression d'une interception incorrecte d'une fonction vide du moteur,

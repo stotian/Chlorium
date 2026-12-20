@@ -138,3 +138,23 @@ instrumenté. Les visites incluent les passages répétés sur un même objet,
 y compris les réinitialisations. Le comptage ne distingue pas un test
 de zone d'une écriture de transformation et ne justifie pas à lui seul un
 index spatial.
+
+Le champ `peak_area_frame` regroupe toutes les entrées d'une même image du
+harnais avant de choisir le maximum Area. `percent_bins` utilise le pourcentage
+de fin d'image du CSV, 100 % inclus dans la dernière tranche. Le pourcentage
+du premier appel Area reste disponible dans la trace source. Cette distinction
+est importante lorsqu'une image lente traverse une limite de tranche.
+
+Sur la copie isolée de GD 2.2091 avec Geode 6.0.0, une passe a quitté la
+création de scène sans journal de fin. La suivante a chargé le mod standard,
+confirmé le profil canonique actif, les 310 994 objets, les détails complets
+et les secousses actives. La réduction de la fenêtre a mis le jeu en pause
+à 2,36 %. Arrêt demandé au harnais avant expiration du budget de la passe.
+Le lecteur refuse les deux journaux. Aucun temps à 96–100 % n'en est déduit.
+
+Avant le démarrage effectif, la seconde trace contient deux événements
+`test_quality` identiques et une remise à zéro du temps écoulé au retour
+de la fenêtre. Le harnais attend désormais que la scène courante contienne
+le PlayLayer avant d'ajouter la surimpression. Un remplacement pendant la
+mesure invalide la passe. La nouvelle DLL de diagnostic a été compilée et
+empaquetée. Le comportement en jeu de cette correction reste à confirmer.

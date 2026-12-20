@@ -77,6 +77,15 @@ class CensusTests(unittest.TestCase):
         self.assertAlmostEqual(result["percent_bins"]["97"]["stages"]["transform_objects"]["exclusive_share"], 0.6)
         self.assertTrue(result["test_quality"]["skip_camera_shake_effective"])
         self.assertEqual(result["focus_verification"]["frames"], 3)
+        self.assertEqual(result["peak_area_frame"]["audit_frame"], 11)
+        self.assertEqual(result["peak_area_frame"]["census"]["area_inclusive_ms"], 10)
+
+    def test_completion_frame_in_final_bin(self):
+        self.csv_rows[-1].update(percent=100)
+        self.write_capture()
+        bins = census.analyze(self.orbit)["percent_bins"]
+        self.assertNotIn("100", bins)
+        self.assertEqual(bins["99"]["area_inclusive_ms"], 5)
 
     def test_production_capture(self):
         self.event("started")["native"] = False

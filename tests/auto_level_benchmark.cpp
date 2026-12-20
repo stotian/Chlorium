@@ -1014,6 +1014,14 @@ void tick() {
     if (!running) return;
     auto play = PlayLayer::get();
     if (!play || !play->m_objectLayer || !play->m_player1) { finish(false, "Auto level left; partial data saved"); return; }
+    if (Clock::now() >= nextControlCheck) {
+        nextControlCheck = Clock::now() + std::chrono::seconds(1);
+        std::error_code error;
+        if (fs::exists(stopRequestPath, error)) { finish(false, "Stopped by user; partial data saved"); return; }
+        if (!timingStarted && elapsed() >= duration) {
+            finish(false, "Timed out waiting for the gameplay scene"); return;
+        }
+    }
     if (!setupFinished) return;
     auto scene = CCDirector::get()->getRunningScene();
     if (!scene || !play->getParent()) {
@@ -1022,6 +1030,12 @@ void tick() {
         return;
     }
     if (!scene->getChildByTag(0x43484c42)) {
+        if (timingStarted) { finish(false, "Gameplay scene changed during the audit"); return; }
+        // A minimized window can defer replaceScene even after PlayLayer setup.
+        // Do not install the overlay on the menu or restart the clock on resume.
+        CCNode* owner = play->getParent();
+        while (owner && owner != scene) owner = owner->getParent();
+        if (!owner) return;
         line(fmt::format("{{\"event\":\"test_quality\",\"low_detail_requested\":false,\"disable_shake_requested\":{},\"low_detail_effective\":{},\"skip_camera_shake_effective\":{}}}",
             disableCameraShake, play->m_lowDetailMode, play->m_skipCameraShake));
         if (play->m_lowDetailMode || play->m_skipCameraShake != disableCameraShake) {
@@ -1176,11 +1190,6 @@ void tick() {
         line(fmt::format("{{\"event\":\"progress\",\"elapsed\":{},\"game_time\":{},\"percent\":{},\"player_x\":{},\"player_y\":{},\"gpu_active\":{},\"cpu_optimizations\":{}}}",
             time, play->m_gameState.m_totalTime, play->getCurrentPercent(), play->m_player1->getPositionX(), play->m_player1->getPositionY(),
             gpuActive, cpuOptimizations));
-    }
-    if (Clock::now() >= nextControlCheck) {
-        nextControlCheck = Clock::now() + std::chrono::seconds(1);
-        std::error_code error;
-        if (fs::exists(stopRequestPath, error)) { finish(false, "Stopped by user; partial data saved"); return; }
     }
     if (targeted && targetEntered && play->getCurrentPercent() >= targetTo &&
         !play->m_player1->m_isDead && !playerTwoDead(play)) {
