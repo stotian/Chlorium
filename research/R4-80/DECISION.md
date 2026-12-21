@@ -45,3 +45,23 @@ le programme entier. Ces limites de sécurité ne sont pas des mesures.
 Le profil historique Orbit attribue le poste principal à `transformAreaObjects`.
 Un calcul de translation ne couvre pas toute la sémantique de cette fonction.
 Il n'établit ni la présence d'un balayage spatial dominant ni un gain en jeu.
+
+## Données résidentes
+
+`advance.comp` attribue une position à chaque invocation. Les plages et les
+indices sont communs aux membres d'une classe. Le shader lit deux doubles par
+événement et applique jusqu'à 64 déplacements par envoi. Une barrière sépare
+les blocs. Le plan reste sur GPU entre deux images de structure identique.
+
+Une position ne peut rester en mémoire GPU que si l'adresse, l'identifiant,
+les deux coordonnées et les indicateurs, y compris le numéro de classe, sont
+identiques à la prochaine entrée native. Les ruptures redemandent des données
+natives et sont comptées. Le résultat est relu une fois avant le premier
+dessin concerné, puis comparé aux positions courantes des sprites à dessiner.
+
+La géométrie, les paramètres et les indices de paramètres ont chacun une copie
+privée des derniers octets transmis. Le moteur compare les valeurs exactes et
+ne transfère que les enregistrements modifiés, avec fusion des intervalles
+proches. Au-delà de 16 plages, il remplace tout le flux. Après rétrécissement,
+la partie abandonnée redevient inconnue. La vérification complète du tampon de
+dessin reste nécessaire, même si les trois flux semblent inchangés.

@@ -7,6 +7,9 @@
 #include <GL/glew.h>
 #endif
 #include "ComputeLease.hpp"
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+#include "../R4-80/RetainedInputs.hpp"
+#endif
 #include "../R4-75/Admission.hpp"
 #include "../R4-77/ParameterClasses.hpp"
 #include <algorithm>
@@ -28,7 +31,13 @@ inline GLuint compile(const std::filesystem::path& file){
 class CanonicalWrite {
     std::shared_ptr<gl::ContextEpoch<>> context_;GLuint program_=0,buffers_[3]{};GLint count_=-1;using Dispatch=void(APIENTRY*)(GLuint,GLuint,GLuint);Dispatch dispatch_=nullptr;
     parameterclasses::Cache classes_;
-    static constexpr std::size_t maxQuads = 16384, maxSources = 128;
+    static constexpr std::size_t maxQuads = 16384;
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+    static constexpr std::size_t maxSources = maxQuads;
+    sharedmoves::RetainedInputs inputs_;
+#else
+    static constexpr std::size_t maxSources = 128;
+#endif
     std::array<resident::Geometry,maxSources> geometry_;
     std::array<resident::Parameters,maxSources> parameters_;
     std::array<unsigned char,maxSources> admitted_;
@@ -63,6 +72,10 @@ class CanonicalWrite {
     }
 public:
     std::uint64_t committed=0,quads=0,verifiedBytes=0,failures=0,declines=0;
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+    const auto& inputStats() const noexcept { return inputs_; }
+    void invalidateInputs() noexcept { inputs_.invalidate(); }
+#endif
 #ifdef CHLORIUM_PRIVATE_CANONICAL_DRAW_CHECKS
     bool denyDispatch=false;
 #endif
@@ -103,7 +116,13 @@ public:
             if(rootMapped || rootBytes<0 || std::uint64_t(rootBytes)<states.size_bytes()){++declines;return false;}
             reserveImage(native.size_bytes());
             const auto& classes=classes_.update({parameters_.data(),count},{admitted_.data(),count});
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+            auto upload=[&](unsigned buffer,unsigned binding,const auto values){
+                inputs_.upload(buffers_[buffer],binding,values);
+            };
+#else
             auto upload=[&](unsigned buffer,unsigned binding,const auto values){glBindBuffer(storage,buffers_[buffer]);glBufferData(storage,values.size_bytes(),values.data(),GL_DYNAMIC_DRAW);GLint64 allocated=0;glGetBufferParameteri64v(storage,GL_BUFFER_SIZE,&allocated);check(allocated==GLint64(values.size_bytes()),"canonical input storage");glBindBufferBase(storage,binding,buffers_[buffer]);};
+#endif
             upload(0,1,std::span<const resident::Geometry>(geometry_.data(),count));upload(1,2,std::span<const resident::Parameters>(classes.values));upload(2,5,std::span<const unsigned>(classes.slots));
             const auto source=std::as_bytes(native);
             std::memcpy(image_.get(),source.data(),source.size());
