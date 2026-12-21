@@ -609,6 +609,35 @@ bool foregroundIsGame() {
     GetWindowThreadProcessId(window, &process);
     return process == GetCurrentProcessId();
 }
+#ifdef CHLORIUM_FRAME_GOALS
+// Only request activation once, in the menu before any measurements. If
+// Windows declines, wait for the user rather than overriding focus policy.
+bool goalWindowReady(){
+    static const auto since=Clock::now();
+    static unsigned focused=0;
+    static bool requested=false;
+    if(foregroundIsGame()){
+        if(++focused==15)line("{\"event\":\"goal_focus\",\"verified\":true}");
+        return focused>=15;
+    }
+    focused=0;
+    if(!requested){
+        if(auto window=WindowFromDC(wglGetCurrentDC())){
+            window=GetAncestor(window,GA_ROOT);
+            DWORD process=0;
+            GetWindowThreadProcessId(window,&process);
+            if(process==GetCurrentProcessId() && IsWindowVisible(window)){
+                requested=true;
+                const bool activated=SetForegroundWindow(window)!=FALSE;
+                if(!activated)FlashWindow(window,TRUE);
+                line(fmt::format("{{\"event\":\"goal_focus_request\",\"activated\":{}}}",activated));
+            }
+        }
+    }
+    if(Clock::now()-since>std::chrono::seconds(90))stop(false,"Waiting for a foreground game window timed out");
+    return false;
+}
+#endif
 bool playerTwoDead(PlayLayer* play) {
     return play->m_level && play->m_level->m_twoPlayerMode && play->m_player2 && play->m_player2->m_isDead;
 }
@@ -685,8 +714,13 @@ bool recordFrame(PlayLayer* play, Clock::time_point before, Clock::time_point af
         if (counterMilliseconds >= 250) {
             const double fps = counterFrames * 1000.0 / counterMilliseconds;
             fpsCounter->setString(fmt::format("FPS: {:.0f}", fps).c_str());
-            fpsCounter->setColor(fps >= targetFps ? ccColor3B{150,255,150} :
-                fps >= targetFps / 2 ? ccColor3B{255,215,100} : ccColor3B{255,120,120});
+#ifdef CHLORIUM_FRAME_GOALS
+            const auto goalRate=double(goal.fps);
+#else
+            const auto goalRate=targetFps;
+#endif
+            fpsCounter->setColor(fps >= goalRate ? ccColor3B{150,255,150} :
+                fps >= goalRate / 2 ? ccColor3B{255,215,100} : ccColor3B{255,120,120});
             if(gpuStatusCounter){
                 static std::uint64_t priorCalls=0,priorCommitted=0;
                 const auto calls=continuousAtlasCalls-priorCalls,committed=continuousCommitted-priorCommitted;
@@ -1084,6 +1118,9 @@ void tick() {
             return;
         }
         if (loading) return;
+#ifdef CHLORIUM_FRAME_GOALS
+        if(!goalWindowReady())return;
+#endif
         loading = true;
         using SwapInterval = BOOL(WINAPI*)(int);
         using GetSwapInterval = int(WINAPI*)();
@@ -1174,11 +1211,16 @@ void tick() {
         // Observe the final scene, after the level's shader/post-effect pass.
         auto begin = new BeginNode; begin->init(); begin->autorelease(); scene->addChild(begin, INT_MIN, 0x43484c42);
         auto end = new EndNode; end->init(); end->autorelease(); scene->addChild(end, INT_MAX);
-#ifndef CHLORIUM_FRAME_GOALS
         fpsCounter = CCLabelBMFont::create("FPS: --", "bigFont.fnt");
         fpsCounter->setScale(.35f); fpsCounter->setAnchorPoint({1,0});
         fpsCounter->setPosition({CCDirector::get()->getWinSize().width - 8, 8});
         scene->addChild(fpsCounter, INT_MAX);
+#ifdef CHLORIUM_FRAME_GOALS
+        // Derive the caption from the loaded module, never from the requested mode.
+        const auto loaded=GetModuleHandleW(L"local.chlorium.dll");
+        const auto label=!loaded?"SANS CHLORIUM":
+            GetProcAddress(loaded,"chloriumResidentGroupsIdentity")?"AVEC CHLORIUM R80":"AVEC CHLORIUM";
+#else
         const auto hashFlag=std::getenv("CHLORIUM_REQUIRE_OPACITY_HASH_R36");
         const auto residentFlag=std::getenv("CHLORIUM_RESIDENT_NATIVE_REPLAY");
         const bool residentDiagnostic=chloriumAuditUseNative()&&residentFlag&&std::string_view(residentFlag)=="1";
@@ -1195,11 +1237,13 @@ void tick() {
 #endif
 #endif
             residentDiagnostic?"DIAG CHLORIUM / NATIF + GPU":chloriumAuditUseNative()?"SANS CHLORIUM":hashFlag&&std::string_view(hashFlag)=="1"?"AVEC CHLORIUM R36":"AVEC CHLORIUM REF";
+#endif
         auto modeLabel = CCLabelBMFont::create(label, "bigFont.fnt");
         modeLabel->setScale(.3f); modeLabel->setAnchorPoint({1,0});
         modeLabel->setPosition({CCDirector::get()->getWinSize().width - 8, 29});
         modeLabel->setColor(chloriumAuditUseNative() ? ccColor3B{180,215,255} : ccColor3B{160,255,190});
         scene->addChild(modeLabel, INT_MAX);
+#ifndef CHLORIUM_FRAME_GOALS
         auto qualityLabel = CCLabelBMFont::create(disableCameraShake ? "LDM OFF / SHAKE OFF" : "LDM OFF / SHAKE ON", "bigFont.fnt");
         qualityLabel->setScale(.22f); qualityLabel->setAnchorPoint({1,0});
         qualityLabel->setPosition({CCDirector::get()->getWinSize().width - 8, 46});
@@ -1216,9 +1260,9 @@ void tick() {
             profileLabel->setPosition({CCDirector::get()->getWinSize().width - 8, 60});
             scene->addChild(profileLabel, INT_MAX);
         }
+#endif
         line(fmt::format("{{\"event\":\"test_overlay\",\"label\":\"{}\",\"fps\":true}}",
             label));
-#endif
         initialGameTime = play->m_gameState.m_totalTime;
 #ifdef CHLORIUM_FRAME_GOALS
         goalAttempt=play->m_attempts;

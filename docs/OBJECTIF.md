@@ -37,7 +37,9 @@ n'active un raccourci de gameplay pour atteindre 96 %.
 ### Lecture d'un résultat
 
 Le plafond natif reste fixé à 240 FPS, VSync désactivée, détails et secousses
-conservés. Le compteur de test est absent de la scène. Les deux retours
+conservés. En bas à droite, le compteur de FPS est accompagné de la mention
+\`AVEC CHLORIUM R80\`, \`AVEC CHLORIUM\` ou \`SANS CHLORIUM\` selon le module chargé.
+Le jeu doit être au premier plan avant de quitter le menu. Les deux retours
 successifs de `swapBuffers` donnent l'intervalle de l'application, coût du
 banc compris. Cet intervalle ne renseigne pas sur l'instant où la dalle
 affiche l'image. Le premier intervalle qui atteint la fenêtre compte en

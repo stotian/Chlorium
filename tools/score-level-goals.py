@@ -57,6 +57,7 @@ def validate_events(events, goals):
             started.get('collisions') == 'native' and started.get('noclip') is False
             and isinstance(started.get('native'), bool), 'invalid start conditions')
     require(unique(events, 'save_isolation').get('verified') is True, 'save isolation failed')
+    require(unique(events, 'goal_focus').get('verified') is True, 'foreground start not verified')
     identity = unique(events, 'level_identity')
     require(identity.get('source_id') == goal['level'] and identity.get('effective_id') == 0
             and identity.get('dont_save') is True and identity.get('preserve_source_id') is False,
@@ -208,6 +209,9 @@ def score(path):
     version = unique(events, 'compatibility')
     resident = [e for e in events if e['event'] == 'resident_groups_r80']
     require((mode == 'r80') == bool(resident), 'unexpected or missing R80 telemetry')
+    overlay = unique(events, 'test_overlay')
+    label = {'r80': 'AVEC CHLORIUM R80', 'standard': 'AVEC CHLORIUM', 'native': 'SANS CHLORIUM'}[mode]
+    require(overlay.get('label') == label and overlay.get('fps') is True, 'wrong on-screen mod status')
     if resident:
         final = resident[-1]
         require(final.get('window_submitted', 0) > 0 and final.get('failures') == 0 and final.get('rejected') == 0,
