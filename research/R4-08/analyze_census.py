@@ -224,16 +224,22 @@ def add(summary, row):
     summary["n"] += 1
     for key in ("physics_phases", "visible_phases", "dt_sum", "value_calls", "transform_reset_calls",
                 "transform_reset_members", "area_inclusive_ms"):
-        summary[key] += row[key]
+        if row[key] is not None:
+            summary[key] += row[key]
     summary["root_residual_ms"] += row["area_exclusive_ms"]
     for stage in row["stages"]:
         for key in ("calls", "members", "value_calls", "inclusive_ms", "exclusive_ms"):
-            summary["stages"][stage["name"]][key] += stage[key]
+            if stage[key] is not None:
+                summary["stages"][stage["name"]][key] += stage[key]
 
 
-def shares(summary):
+def shares(summary, value_calls_recorded):
     root = summary["area_inclusive_ms"]
+    if not value_calls_recorded:
+        summary["value_calls"] = None
     for stage in summary["stages"].values():
+        if not value_calls_recorded:
+            stage["value_calls"] = None
         for key in ("inclusive", "exclusive"):
             stage[key + "_share"] = stage[key + "_ms"] / root if root else 0
     summary["root_residual_share"] = summary["root_residual_ms"] / root if root else 0
@@ -247,6 +253,7 @@ def analyze(path, diagnostic_only_unfocused=False):
     previous_frame = -1
     previous_director_frame = -1
     first = last = minimum = maximum = None
+    value_calls_recorded = None
     for index, row in enumerate(json_rows(Path(str(path) + ".area-work.jsonl"))):
         require(count(row["schema"], "schema") == 2 and count(row["phase"], "phase") == index
                 and row["window_ended"] is True
@@ -271,7 +278,15 @@ def analyze(path, diagnostic_only_unfocused=False):
         visible = count(row["visible_phases"], "visible_phases")
         require(phases > 0 and visible <= phases and row["visible"] is (visible != 0), "invalid phases")
         number(row["dt_sum"], "dt_sum")
-        values = count(row["value_calls"], "value_calls")
+        recorded = row.get("value_calls_recorded", True)
+        require(type(recorded) is bool and (value_calls_recorded is None or recorded is value_calls_recorded),
+                "mixed or invalid value_calls_recorded")
+        value_calls_recorded = recorded
+        if recorded:
+            values = count(row["value_calls"], "value_calls")
+        else:
+            require(row["value_calls"] is None, "unrecorded value_calls must be null")
+            values = None
         resets = count(row["transform_reset_calls"], "transform_reset_calls")
         reset_members = count(row["transform_reset_members"], "transform_reset_members")
         root = number(row["area_inclusive_ms"], "area_inclusive_ms")
@@ -280,8 +295,12 @@ def analyze(path, diagnostic_only_unfocused=False):
         require(isinstance(stages, list) and len(stages) == len(STAGES)
                 and {stage["name"] for stage in stages} == set(STAGES), "invalid stage names")
         for stage in stages:
-            for key in ("calls", "members", "value_calls"):
+            for key in ("calls", "members"):
                 count(stage[key], key)
+            if recorded:
+                count(stage["value_calls"], "value_calls")
+            else:
+                require(stage["value_calls"] is None, "unrecorded stage value_calls must be null")
             inc = number(stage["inclusive_ms"], "inclusive_ms")
             exc = number(stage["exclusive_ms"], "exclusive_ms")
             require(exc <= inc or close(exc, inc), "exclusive time exceeds inclusive time")
@@ -290,7 +309,8 @@ def analyze(path, diagnostic_only_unfocused=False):
                         "nonzero stage without calls")
         transform = next(stage for stage in stages if stage["name"] == "transform_objects")
         require(resets <= transform["calls"] and reset_members <= transform["members"]
-                and sum(stage["value_calls"] for stage in stages) <= values, "invalid call counts")
+                and (not recorded or sum(stage["value_calls"] for stage in stages) <= values),
+                "invalid call counts")
         require(close(residual + sum(stage["exclusive_ms"] for stage in stages), root),
                 "exclusive times do not conserve Area time")
         add(total, row)
@@ -306,15 +326,18 @@ def analyze(path, diagnostic_only_unfocused=False):
     peak = max(by_frame, key=lambda frame: by_frame[frame]["area_inclusive_ms"])
     return {"schema": 2, "level": LEVEL, "production_enabled": enabled,
             "diagnostic_only": True, "performance_eligible": False,
+            "value_calls_recorded": value_calls_recorded,
             "joined_audit_frames": len(by_frame), "diagnostic_csv_frames": len(frame_map),
             "peak_area_frame": {"audit_frame": peak, "end_percent": frame_map[peak][1],
-                                "csv_area_ms": frame_map[peak][2], "census": shares(by_frame[peak])},
+                                "csv_area_ms": frame_map[peak][2],
+                                "census": shares(by_frame[peak], value_calls_recorded)},
             "test_quality": quality,
             "focus_verification": focus,
             "boundary": {"first_csv_frame": boundary, "census_present": boundary in by_frame,
                          "note": "The first CSV frame may cross 96% after its final Area phase."},
             "range_percent": {"first": first, "last": last, "min": minimum, "max": maximum},
-            "total": shares(total), "percent_bins": {str(k): shares(v) for k, v in sorted(bins.items())}}
+            "total": shares(total, value_calls_recorded),
+            "percent_bins": {str(k): shares(v, value_calls_recorded) for k, v in sorted(bins.items())}}
 
 
 def main():

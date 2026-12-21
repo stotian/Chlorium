@@ -207,3 +207,19 @@ des listes. Les tailles de tableaux ne prouvent ni un balayage spatial
 global ni une proportion élevée de rejets. Garder les phases, l'ordre des
 effets et les callbacks natifs. Aucune modification du parcours de zone
 n'est intégrée à la version standard.
+
+### Diagnostic à coût réduit, sources uniquement
+
+Avec `CHLORIUM_AREA_WORK_CENSUS=ON`, l'option supplémentaire
+`CHLORIUM_AREA_SCOPE_TIMING_ONLY=ON` retire entièrement l'interception
+de `getAreaObjectValue`. La trace précédente en comptait 1 941 099 appels.
+Les cinq portées, le nombre de phases, les membres proposés et les appels
+natifs restent identiques dans le code. L'option est désactivée par défaut.
+
+Le JSON indique `value_calls_recorded=false` et les compteurs correspondants
+valent `null`, y compris dans le résumé du pic. Les anciens journaux sans
+cet indicateur conservent leurs compteurs. Le lecteur refuse de mélanger les
+deux modes dans une capture. Les contrôles de focus et de complétude restent
+actifs. Cette variante n'a été ni compilée ni exécutée. Elle permet d'isoler
+le coût de l'observation des valeurs, mais les autres interceptions continuent
+d'influencer les durées et le nombre de phases.

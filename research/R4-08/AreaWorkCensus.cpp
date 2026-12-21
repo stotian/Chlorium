@@ -55,6 +55,15 @@ bool windowEnded = false;
 bool capacityExceeded = false;
 std::uint64_t auditFrame = 0;
 const char* names[]{"move_group", "rotate_group", "transform_group", "tint_group", "transform_objects"};
+#if defined(CHLORIUM_AREA_SCOPE_TIMING_ONLY) && CHLORIUM_AREA_SCOPE_TIMING_ONLY
+constexpr bool valueCallsRecorded = false;
+#else
+constexpr bool valueCallsRecorded = true;
+#endif
+matjson::Value valueCallsJson(std::uint64_t calls) {
+    if constexpr (!valueCallsRecorded) return matjson::Value(nullptr);
+    else return matjson::Value(calls);
+}
 template <class F> void measured(unsigned stage, CCArray* objects, F&& native) {
     auto sample = active;
     if (!sample) { native(); return; }
@@ -75,12 +84,13 @@ bool write(bool flush = false) {
         for (unsigned stage = 0; stage < sample.stages.size(); ++stage) {
             const auto& cost = sample.stages[stage];
             stages.push(matjson::makeObject({{"name",names[stage]}, {"calls",cost.calls},
-                {"members",cost.members}, {"value_calls",cost.valueCalls},
+                {"members",cost.members}, {"value_calls",valueCallsJson(cost.valueCalls)},
                 {"inclusive_ms",cost.inclusiveMs}, {"exclusive_ms",cost.exclusiveMs}}));
         }
         out << matjson::makeObject({{"schema",2}, {"phase",n}, {"percent",sample.percent},
             {"area_inclusive_ms",sample.milliseconds}, {"area_exclusive_ms",sample.exclusiveMs},
-            {"value_calls",sample.values}, {"visible",sample.visiblePhases != 0},
+            {"value_calls_recorded",valueCallsRecorded}, {"value_calls",valueCallsJson(sample.values)},
+            {"visible",sample.visiblePhases != 0},
             {"audit_frame",sample.auditFrame}, {"transform_reset_calls",sample.resetCalls},
             {"transform_reset_members",sample.resetMembers},
             {"director_frame",sample.frame}, {"physics_phases",sample.phases}, {"visible_phases",sample.visiblePhases}, {"dt_sum",sample.dtSum},
@@ -138,13 +148,15 @@ class $modify(ChloriumAreaWorkCensus, GJBaseGameLayer) {
         write(); // At most one bounded write after all four native phases.
 #endif
     }
+#if !defined(CHLORIUM_AREA_SCOPE_TIMING_ONLY) || !CHLORIUM_AREA_SCOPE_TIMING_ONLY
     float getAreaObjectValue(EnterEffectInstance* instance, GameObject* object, CCPoint& position, bool& show) {
         if (active) {
             ++active->values;
-            if (auto* cost = TimingScope::current->cost) ++cost->valueCalls;
+            if (auto* scope = TimingScope::current; scope && scope->cost) ++scope->cost->valueCalls;
         }
         return GJBaseGameLayer::getAreaObjectValue(instance, object, position, show);
     }
+#endif
     void processAreaMoveGroupAction(CCArray* a, EnterEffectInstance* e, CCPoint p, int a0, int a1, int b0, int b1, int i, bool t, bool r) {
         measured(0,a,[&]{ GJBaseGameLayer::processAreaMoveGroupAction(a,e,p,a0,a1,b0,b1,i,t,r); });
     }

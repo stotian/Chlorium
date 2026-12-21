@@ -70,6 +70,7 @@ class CensusTests(unittest.TestCase):
     def test_complete_capture(self):
         self.write_capture()
         result = census.analyze(self.orbit)
+        self.assertTrue(result["value_calls_recorded"])  # Historical rows omit the flag.
         self.assertEqual(result["joined_audit_frames"], 2)
         self.assertEqual(result["total"]["n"], 3)
         self.assertEqual(result["total"]["area_inclusive_ms"], 15)
@@ -79,6 +80,49 @@ class CensusTests(unittest.TestCase):
         self.assertEqual(result["focus_verification"]["frames"], 3)
         self.assertEqual(result["peak_area_frame"]["audit_frame"], 11)
         self.assertEqual(result["peak_area_frame"]["census"]["area_inclusive_ms"], 10)
+
+    def omit_value_calls(self):
+        for sample in self.samples:
+            sample.update(value_calls_recorded=False, value_calls=None)
+            for stage in sample["stages"]:
+                stage["value_calls"] = None
+
+    def test_unrecorded_value_calls(self):
+        self.omit_value_calls()
+        self.write_capture()
+        result = census.analyze(self.orbit)
+        self.assertFalse(result["value_calls_recorded"])
+        for summary in [result["total"], *result["percent_bins"].values(),
+                        result["peak_area_frame"]["census"]]:
+            self.assertIsNone(summary["value_calls"])
+            self.assertTrue(all(stage["value_calls"] is None for stage in summary["stages"].values()))
+
+    def test_invalid_value_call_recording(self):
+        changes = (
+            lambda: self.samples[0].update(value_calls_recorded=True),
+            lambda: self.samples[0].update(value_calls_recorded=0),
+            lambda: self.samples[0].update(value_calls=0),
+            lambda: self.samples[0]["stages"][0].update(value_calls=0),
+            lambda: self.samples[0].pop("value_calls_recorded"),
+        )
+        for change in changes:
+            with self.subTest(change=change):
+                self.setUp()
+                self.omit_value_calls()
+                change()
+                self.write_capture()
+                with self.assertRaises(ValueError):
+                    census.analyze(self.orbit)
+
+    def test_mixed_value_call_recording(self):
+        self.omit_value_calls()
+        self.samples[0].update(value_calls_recorded=True, value_calls=2)
+        for stage in self.samples[0]["stages"]:
+            stage["value_calls"] = 0
+        self.samples[0]["stages"][-1]["value_calls"] = 2
+        self.write_capture()
+        with self.assertRaises(ValueError):
+            census.analyze(self.orbit)
 
     def test_completion_frame_in_final_bin(self):
         self.csv_rows[-1].update(percent=100)
