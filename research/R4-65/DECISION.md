@@ -96,3 +96,17 @@ profile does not enable the two-frame R78 root trace, suppress gameplay updates,
 replace shaders or promote the static renderer. The prior fixture and gameplay
 results predate this port. No compilation, installation or test was performed
 for this source revision.
+
+The fixed ring only probes its next slot. It advances in order, and all fences
+come from the same verified context. A pending oldest slot therefore sends the
+draw back to Cocos without polling newer fences. This may forgo a page that
+becomes ready during the former scan. Adaptive pages still search for a suitable
+capacity. Neither path waits for the GPU.
+
+An eligible free page now triggers validation of the native buffer before any
+page allocation or copy. The same array binding is retained for the canonical
+upload and restored before Cocos draws. On return the original context is
+checked before restoring attributes or issuing a fence. A lost context or failed
+fence disables page reuse and leaves the atlas dirty for its next upload. The
+current native draw is never submitted twice. These are source-level changes
+without new performance or visual evidence.

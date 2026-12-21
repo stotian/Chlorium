@@ -48,17 +48,36 @@ public:
         for(auto& page:pages_){if(page.fence)glDeleteSync(page.fence);if(page.id)glDeleteBuffers(1,&page.id);}
     }
     GLuint acquire(std::span<const std::byte> source){
+        return acquire(source,[]{return true;});
+    }
+    template<class Admit>
+    GLuint acquire(std::span<const std::byte> source,Admit&& admit){
         HostState preserve;
         if(failed_ || active_!=pages_.size() || source.empty() || source.size()>pageBytes || !wglGetCurrentContext())return 0;
         if(!context_){
             GLint major=0,minor=0;glGetIntegerv(GL_MAJOR_VERSION,&major);glGetIntegerv(GL_MINOR_VERSION,&minor);
             if(major<4 || (major==4 && minor<4) || !glMapBufferRange || !glFenceSync || !glClientWaitSync || !glDeleteSync)return 0;
             storage_=gl::currentProc<Storage>("glBufferStorage");if(!storage_)return 0;
-            context_=gl::acquireContextEpoch();if(!context_)return 0;
+            try { context_=gl::acquireContextEpoch(); }
+            catch(...) { failed_=true;return 0; }
+            if(!context_)return 0;
         }
         if(!context_->isCurrent())return 0;
-        for(std::size_t offset=0;offset<pages_.size();++offset){
+#ifdef CHLORIUM_ADAPTIVE_VERTEX_PAGES_R66
+        // Different capacities and the replacement budget can leave holes.
+        const auto candidates=pages_.size();
+        const auto needed=pageStorage(source.size());
+#else
+        // A fixed ring advances only on a successful acquisition. The cursor is
+        // either unused or the oldest fence in this context's submission order.
+        // If still in flight, decline immediately instead of polling newer work.
+        constexpr std::size_t candidates=1,needed=pageBytes;
+#endif
+        for(std::size_t offset=0;offset<candidates;++offset){
             const auto index=(cursor_+offset)%pages_.size();auto& page=pages_[index];
+#ifdef CHLORIUM_ADAPTIVE_VERTEX_PAGES_R66
+            if(page.bytes<needed && !canReplacePage(metrics.allocated,page.bytes,needed))continue;
+#endif
             if(page.fence){
 #ifdef CHLORIUM_PRIVATE_DIRECT_PAGE_CHECKS
                 if(denyReuse)continue;
@@ -68,15 +87,15 @@ public:
                 if(ready!=GL_ALREADY_SIGNALED && ready!=GL_CONDITION_SATISFIED)continue;
                 glDeleteSync(page.fence);page.fence=nullptr;
             }
+            // Validate native storage only after pinning the context and finding
+            // a free page, before allocating, writing or advancing the ring.
+            if(!admit())return 0;
 #ifdef CHLORIUM_ADAPTIVE_VERTEX_PAGES_R66
-            const auto needed=pageStorage(source.size());
-            if(page.bytes<needed && !canReplacePage(metrics.allocated,page.bytes,needed))continue;
             if(page.bytes<needed){
                 // Only the pinned native adapter owns these ids; its VAO pointers are restored before finish.
                 Binding saved;
                 if(page.id){glDeleteBuffers(1,&page.id);metrics.allocated-=page.bytes;page={};}
 #else
-            constexpr auto needed=pageBytes;
             if(!page.id){
                 Binding saved;glGenBuffers(1,&page.id);if(!page.id){failed_=true;return 0;}
 #endif
@@ -98,11 +117,16 @@ public:
         }
         ++metrics.busy;return 0;
     }
-    bool finish(){
+    bool finish(){return finish([]{});}
+    template<class Restore>
+    bool finish(Restore&& restore){
         HostState preserve;
         if(active_==pages_.size())return false;
         auto& page=pages_[active_];active_=pages_.size();
         if(!context_ || !context_->isCurrent()){failed_=true;return false;}
+        // The native callback may have changed contexts. Only the original
+        // context owns the vertex attributes and the pending fence.
+        restore();
         page.fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);++metrics.fences;
         if(!page.fence)failed_=true;return !failed_;
     }

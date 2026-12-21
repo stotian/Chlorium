@@ -17,7 +17,28 @@ public:
 class DirectAtlas {
     struct HostState {unsigned fp=_mm_getcsr();DWORD error=GetLastError();~HostState(){_mm_setcsr(fp);SetLastError(error);}};
     DirectVertexPages pages_;
-    void finishPage(){if(!pages_.finish())++fenceFailures;}
+    bool finishPage(GLuint restore=0){
+        const auto finished=pages_.finish([&]{if(restore)restoreNativeAttributes(restore);});
+        if(!finished)++fenceFailures;
+        return finished;
+    }
+    struct CanonicalBinding {
+        GLint previous=0;
+        bool changed=false;
+        bool bindWritable(GLuint buffer,std::size_t required) {
+            if(!glIsBuffer(buffer))return false;
+            glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&previous);
+            changed=GLuint(previous)!=buffer;
+            if(changed)glBindBuffer(GL_ARRAY_BUFFER,buffer);
+            GLint mapped=-1,immutable=-1;
+            GLint64 bytes=-1;
+            glGetBufferParameteri64v(GL_ARRAY_BUFFER,GL_BUFFER_SIZE,&bytes);
+            glGetBufferParameteriv(GL_ARRAY_BUFFER,GL_BUFFER_MAPPED,&mapped);
+            glGetBufferParameteriv(GL_ARRAY_BUFFER,0x821f,&immutable);
+            return !mapped && !immutable && bytes>=0 && std::uint64_t(bytes)>=required;
+        }
+        ~CanonicalBinding(){if(changed)glBindBuffer(GL_ARRAY_BUFFER,previous);}
+    };
     static void restoreNativeAttributes(GLuint canonical){
         glBindBuffer(GL_ARRAY_BUFFER,canonical);
         glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,24,nullptr);
@@ -33,16 +54,13 @@ public:
         {
             HostState preserve;
             // A full dirty upload makes every logical quad CPU-authoritative; native handles partial stores.
-            if(!wglGetCurrentContext() || !dirty || !quads || !count || first || count!=total || total>capacity || count>16384 ||
+            if(!dirty || !quads || !count || first || count!=total || total>capacity || count>16384 ||
                !canonical)return false;
-            // Pin the page's context before dispatching native GLEW buffer functions.
-            owned=pages_.acquire({static_cast<const std::byte*>(quads),std::size_t(first+count)*96});if(!owned)return false;
-            if(!glIsBuffer(canonical)){finishPage();return false;}
-            GLint old=0,mapped=0,immutable=0;GLint64 bytes=0;glGetIntegerv(GL_COPY_READ_BUFFER,&old);glBindBuffer(GL_COPY_READ_BUFFER,canonical);
-            glGetBufferParameteri64v(GL_COPY_READ_BUFFER,GL_BUFFER_SIZE,&bytes);glGetBufferParameteriv(GL_COPY_READ_BUFFER,GL_BUFFER_MAPPED,&mapped);
-            glGetBufferParameteriv(GL_COPY_READ_BUFFER,0x821f,&immutable);
-            glBindBuffer(GL_COPY_READ_BUFFER,old);
-            if(mapped || immutable || bytes<0 || std::uint64_t(bytes)<std::size_t(first+count)*96){finishPage();return false;}
+            const auto bytes=std::size_t(count)*96;
+            CanonicalBinding binding;
+            owned=pages_.acquire({static_cast<const std::byte*>(quads),bytes},
+                [&]{return binding.bindWritable(canonical,bytes);});
+            if(!owned)return false;
             // Native consumers may read canonical storage without calling the atlas again.
 #ifdef CHLORIUM_CANONICAL_GPU_COPY_R73
             if(!glCopyBufferSubData || owned==canonical){finishPage();return false;}
@@ -51,11 +69,11 @@ public:
             glCopyBufferSubData(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,0,0,std::size_t(count)*96);
             glBindBuffer(GL_COPY_READ_BUFFER,read);glBindBuffer(GL_COPY_WRITE_BUFFER,write);
 #else
-            glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&old);glBindBuffer(GL_ARRAY_BUFFER,canonical);
-            glBufferSubData(GL_ARRAY_BUFFER,0,std::size_t(count)*96,quads);glBindBuffer(GL_ARRAY_BUFFER,old);
+            glBufferSubData(GL_ARRAY_BUFFER,0,bytes,quads);
 #endif
-            ++canonicalUploads;canonicalBytes+=std::size_t(count)*96;
+            ++canonicalUploads;canonicalBytes+=bytes;
         }
+        bool finished=false;
         const auto original=canonical;
         {
         snapshot::NativeVertexLease lease(canonical,dirty,
@@ -66,16 +84,20 @@ public:
 #endif
         );
         struct Finish {
-            DirectAtlas* adapter;GLuint canonical;
-            ~Finish(){HostState preserve;
-#ifndef CHLORIUM_CANONICAL_GPU_COPY_R73
-                restoreNativeAttributes(canonical);
+            DirectAtlas* adapter;GLuint canonical;bool& finished;
+            ~Finish(){
+#ifdef CHLORIUM_CANONICAL_GPU_COPY_R73
+                finished=adapter->finishPage();
+#else
+                finished=adapter->finishPage(canonical);
 #endif
-                adapter->finishPage();}
-        }finish{this,original};
+            }
+        }finish{this,original,finished};
         native();
         }
-        dirty=false;return true;
+        // Native already ran. Never replay it on a post-draw failure, but force
+        // the next native upload if context validation or fencing failed.
+        dirty=!finished;return true;
     }
 };
 }

@@ -465,10 +465,17 @@ class $modify(ChloriumContinuousAtlas,CCTextureAtlas){
         };
         ++stats.atlasCalls;stats.consideredQuads+=count;
 #ifdef CHLORIUM_DIRECT_VERTEX_PAGES_R65
+#ifndef CHLORIUM_LIVE_ROOT_DRAW_R78
+        // Only the live root experiment can replace a clean full atlas.
+        if(!flag(&m_bDirty) || first || !count || count!=m_uTotalQuads || count>m_uCapacity ||
+           count>16384 || !m_pQuads || !m_pBuffersVBO[0]){
+            ++stats.nativeFallbacks;drawNative();return;
+        }
+#endif
         bool drawn=false;
         {
             PostState preserve;
-            drawn=enabled() && directCallbacks && currentBatch->m_pobTextureAtlas==this &&
+            drawn=directCallbacks && currentBatch->m_pobTextureAtlas==this && enabled() &&
                 chlorium::research::handoff::standardTexture(GetModuleHandleW(L"libcocos2d.dll"),m_pTexture);
         }
 #ifdef CHLORIUM_LIVE_ROOT_DRAW_R78
