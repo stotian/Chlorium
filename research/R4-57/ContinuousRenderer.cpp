@@ -146,11 +146,19 @@ void qualifyFrame(bool inLevel) noexcept {
         // Geode returns a vector by value. Share this frame's snapshot across
         // both checks, then discard it so new mods and hooks are seen next frame.
         const auto mods=loader->getAllMods();
-        if(!isolatedMods(mods))return;
+        const bool isolated=isolatedMods(mods);
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+        // Only R80 leaves the native index buffer and native draw intact,
+        // with full byte verification before publication. Other profiles
+        // still require exclusive index writers.
+        if(!isolated && !Mod::get()->getSettingValue<bool>("verified-mods"))return;
+#else
+        if(!isolated)return;
+#endif
 #ifdef CHLORIUM_DIRECT_VERTEX_PAGES_R65
         directCallbacks=nativeDirectCallbacks(mods);
 #endif
-        isolatedIndexWriters=true;
+        isolatedIndexWriters=isolated;
     } catch(...) {
         // A missing snapshot never authorizes a private draw.
     }
@@ -418,7 +426,7 @@ class $modify(ChloriumContinuousFrame,CCDisplayLinkDirector){
         }
 #ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
         const bool onOwner=ownerThread.load()==GetCurrentThreadId();
-        chlorium::research::sharedmoves::FrameScope frame(onOwner,onOwner && directCallbacks && isolatedIndexWriters);
+        chlorium::research::sharedmoves::FrameScope frame(onOwner,onOwner && directCallbacks);
 #endif
 #ifdef CHLORIUM_GROUP_STATE_TRACE_R63
         if(ownerThread.load()==GetCurrentThreadId())chlorium::research::grouptrace::begin(PlayLayer::get(),isolatedIndexWriters && enabled());

@@ -135,3 +135,25 @@ inclut donc aussi des objets qui auraient pu échouer à la capture.
 La vérification intégrale du tampon privé et du tampon publié reste active.
 Le contrôle anticipé laisse moins de temps au GPU. Comparer les retards,
 les dessins effectivement soumis et les intervalles en premier plan.
+
+### Profil avec d'autres mods et minuteur Windows
+
+Deux options du paquet R80 sont désactivées par défaut. `verified-mods`
+autorise le chemin vérifié en présence d'autres mods. R80 garde le dessin
+et les indices natifs. Il exige le corps Cocos attendu, l'absence de hooks
+Geode concurrents sur les trois points contrôlés (dessin, lecture de texture,
+liaison), une texture standard et la vérification des octets. Ces contrôles
+ne recensent pas toutes les interventions possibles de DLL externes.
+Les autres expériences conservent leur condition d'isolation.
+
+`pacing-240` applique une seule fois au démarrage les réglages GD, Cocos
+et WGL et écrit `r80-pacing.txt` dans le dossier du mod. Les choix FPS
+de GD peuvent persister après fermeture. Les modifications manuelles
+ultérieures ne sont pas écrasées pendant la session.
+
+Le 21 décembre 2026 à 21 h 52, sur GD 2.2091 avec Mega Hack et Click
+Between Frames chargés, le menu indiquait déjà 240, les deux indicateurs
+de synchronisation étaient faux et WGL renvoyait zéro. Le minuteur Cocos
+valait 166 666 ticks à 10 MHz avant intervention et 41 666 après
+(16,667 puis 4,167 ms). Cette lecture ne détermine ni l'auteur du réglage
+initial ni le nombre d'images présentées pendant Defeated Circles.

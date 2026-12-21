@@ -79,7 +79,15 @@ else {
     $manifest.settings.PSObject.Properties.Remove('ingame_enable')
     $manifest.settings.PSObject.Properties.Remove('use_mapped_buffers')
 }
-if ($ResidentGroups) { $manifest.name = 'Chlorium R80 Resident Groups (experimental)' }
+if ($ResidentGroups) {
+    $manifest.name = 'Chlorium R80 Resident Groups (experimental)'
+    $manifest.settings | Add-Member -NotePropertyName 'verified-mods' -NotePropertyValue @{
+        name='Allow verified R80 draws with other mods';type='bool';default=$false
+    }
+    $manifest.settings | Add-Member -NotePropertyName 'pacing-240' -NotePropertyValue @{
+        name='Disable VSync and request 240 FPS on startup';type='bool';default=$false
+    }
+}
 elseif ($DirectPages) { $manifest.name = 'Chlorium Direct Pages 2.2091 (experimental)' }
 if ($Experimental -and (!$snapshots -or $nativeQuads)) {
     $manifest.settings.enabled.name = 'Activer cette experience'

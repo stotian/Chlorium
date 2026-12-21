@@ -4,6 +4,8 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/MenuLayer.hpp>
+#include <fstream>
 #include <Geode/cocos/platform/win32/CCGL.h>
 #include "MovementFrame.hpp"
 #include "ResidentPositions.hpp"
@@ -279,6 +281,48 @@ bool submitted(CCTextureAtlas* atlas,CCSpriteBatchNode* batch) noexcept {
     return true;
 }
 }
+
+class $modify(ChloriumStartupPacing,MenuLayer) {
+    bool init(){
+        if(!MenuLayer::init())return false;
+        static bool applied=false;
+        if(applied || !Mod::get()->getSettingValue<bool>("enabled") ||
+           !Mod::get()->getSettingValue<bool>("pacing-240") || !wglGetCurrentContext())return true;
+        auto resolve=[](const char* name){
+            const auto proc=wglGetProcAddress(name);
+            const auto address=reinterpret_cast<std::uintptr_t>(proc);
+            return address>3 && address!=UINTPTR_MAX?proc:nullptr;
+        };
+        auto put=reinterpret_cast<BOOL(WINAPI*)(int)>(resolve("wglSwapIntervalEXT"));
+        auto get=reinterpret_cast<int(WINAPI*)()>(resolve("wglGetSwapIntervalEXT"));
+        if(!put || !get)return true;
+        applied=true;
+        auto* app=CCApplication::sharedApplication();
+        auto* gm=GameManager::get();
+        LARGE_INTEGER freq{};
+        QueryPerformanceFrequency(&freq);
+        const auto state=[&]{
+            return fmt::format("gd_vsync={} app_vsync={} swap={} cap={} timer_ticks={} frequency={}",
+                gm->m_vsyncEnabled,app->getVerticalSyncEnabled(),get(),gm->m_customFPSTarget,
+                app->m_nAnimationInterval.QuadPart,freq.QuadPart);
+        };
+        const auto before=state();
+        gm->m_vsyncEnabled=false;
+        app->toggleVerticalSync(false);
+        gm->m_customFPSTarget=240.f;
+        gm->setGameVariable("0116",true);
+        gm->updateCustomFPS();
+        app->setAnimationInterval(1.0/240.0);
+        const bool ok=put(0) && get()==0;
+        const auto after=state();
+        if(!ok)log::warn("R80: driver did not confirm swap interval zero");
+        try {
+            std::ofstream out(std::filesystem::path(Mod::get()->getSaveDir().native())/"r80-pacing.txt");
+            out<<"before "<<before<<"\nafter "<<after<<"\n";
+        }catch(...){log::warn("R80: unable to write pacing report");}
+        return true;
+    }
+};
 
 class $modify(ChloriumSharedMoveCapture,GJBaseGameLayer) {
     void visit() {
