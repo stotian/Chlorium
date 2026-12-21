@@ -55,3 +55,15 @@ prepare and submit canonical geometry in a live level section. It does not prove
 compatibility with all atlases/mods, full-level stability, black-screen
 elimination, or performance. Keep R78 experimental and out of the normal build
 until broader balanced validation passes.
+
+## GD 2.2091 follow-up, source only
+
+The results above predate these changes. No tests, builds or in-game measurements
+were run during this pass. The live profile still covers two frames only.
+
+The root runtime checks the immutable state, commands, indices and full ordered
+ranges once before touching GL. A range of 8,192 commands can require 128 blocks
+of 64. Each block retains a bounds check and the FP control check at dispatch.
+Only the ranges and the two state lanes change between dispatches. A frame with
+no scheduled operations reads back the current state without binding empty
+command buffers. All frames retain the final resident-state comparison.
