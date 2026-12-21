@@ -119,3 +119,19 @@ soumis. Un atlas vérifié et un dessin terminé sont deux événements distinct
 Les relectures de l'atlas et le maintien de la simulation native sont des coûts
 réels. Ni le nombre d'opérations représentées ni celui des octets réutilisés
 ne mesure du temps économisé.
+
+### Defeated Circles, contrôle avant construction des quads
+
+Sur la trace du 21 décembre à 15 h 44, 2 265 contrôles sur 3 554
+ont trouvé les positions indisponibles. Les 3 616 images étaient hors
+premier plan. Ces compteurs décrivent un chemin de repli, sans valeur
+de comparaison des FPS.
+
+Le moteur soumet les commandes par `glFlush` après la clôture des positions.
+Au premier atlas admissible, il vérifie la clôture sans attente avant
+de lire les descendants ou copier les quads. Les positions divergentes
+sont écartées avant la capture de géométrie. Le compteur de divergences
+inclut donc aussi des objets qui auraient pu échouer à la capture.
+La vérification intégrale du tampon privé et du tampon publié reste active.
+Le contrôle anticipé laisse moins de temps au GPU. Comparer les retards,
+les dessins effectivement soumis et les intervalles en premier plan.

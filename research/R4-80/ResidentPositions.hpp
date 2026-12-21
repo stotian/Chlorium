@@ -181,6 +181,9 @@ public:
         glCopyBufferSubData(storage,GL_ARRAY_BUFFER,0,0,seeds.size_bytes());
         pending_=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
         check(pending_!=nullptr,"R80 submit pose fence");
+        // Give the driver the compute work before Cocos traverses the layer.
+        // No glFinish or blocking wait on the drawing thread.
+        glFlush();
         return true;
     }
     bool collect(std::span<const State> seeds) {

@@ -127,6 +127,19 @@ struct Session {
         drawing=identity(atlas,batch);
         if(!drawing.source || !drawing.buffer || !drawing.total || drawing.total>actorLimit ||
            drawing.total>drawing.capacity || batch->m_pobTextureAtlas!=atlas)return Draw::native;
+        // Check the ticket before walking descendants or copying an atlas.
+        // A late ticket still invalidates the entire frame, never waits.
+        if(positions->poses().empty()){
+            if(!positions->collect(movement.seeds())){
+                ++stats.poseLate;refuse();return Draw::native;
+            }
+            ++stats.poseReady;
+            if(!active || !current() || !writer->currentContext() ||
+               batch->m_pobTextureAtlas!=atlas || identity(atlas,batch)!=drawing){
+                refuse();return Draw::native;
+            }
+        }
+        const auto poses=positions->poses();
         auto* descendants=batch->getDescendants();
         if(!descendants || !descendants->data || !descendants->data->arr ||
            descendants->data->num>descendants->data->max || descendants->data->num>membershipLimit)
@@ -143,6 +156,11 @@ struct Session {
             mixedprogram::State observed{};
             observed.position[0]=object->m_positionX;
             observed.position[1]=object->m_positionY;
+            // Other writers (Area, Follow) keep the native quad. Avoid
+            // building geometry for positions we already know cannot match.
+            if(slot>=poses.size() || std::memcmp(observed.position,poses[slot].position,16)){
+                ++stats.positionDeclines;continue;
+            }
             auto captured=rootgeometry::capture(object,observed,unsigned(stats.frames),0);
             if(!captured.supported || !captured.row.source.quadMatches) continue;
             rows.push_back(captured.row);
@@ -152,28 +170,9 @@ struct Session {
         // No live descendant or mutable Cocos array crosses a GL operation.
         native.resize(drawing.total);
         std::memcpy(native.data(),atlas->m_pQuads,native.size()*sizeof(native[0]));
-        if(positions->poses().empty()){
-            // One zero-timeout observation per submitted frame, including
-            // frames with several eligible batches. Never use a previous pose.
-            if(!positions->collect(movement.seeds())){
-                ++stats.poseLate;refuse();return Draw::native;
-            }
-            ++stats.poseReady;
-        }
         if(!unchanged(atlas,batch)){refuse();return Draw::native;}
-        const auto poses=positions->poses();
         pointers.reserve(rows.size());
-        for(std::size_t i=0;i<rows.size();++i){
-            const auto slot=slots[i];
-            // A different writer (e.g. Area or Follow) keeps its native quad.
-            if(slot>=poses.size() || std::memcmp(rows[i].root.position,poses[slot].position,16)){
-                ++stats.positionDeclines;continue;
-            }
-            slots[pointers.size()]=slot;
-            pointers.push_back(&rows[i]);
-        }
-        slots.resize(pointers.size());
-        if(pointers.empty())return Draw::inactive;
+        for(const auto& row:rows)pointers.push_back(&row);
         const auto errors=writer->failures;
         const auto ok=writer->prepare(drawing.buffer,positions->buffer(),native,poses,pointers,slots);
         stats.inputUploadBytes=writer->inputStats().uploadedBytes;
