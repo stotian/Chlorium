@@ -34,11 +34,36 @@ des résultats du niveau. Un appui observé, un reset, un checkpoint, le mode
 pratique ou une mort empêchent de valider la traversée. Rien dans ce profil
 n'active un raccourci de gameplay pour atteindre 96 %.
 
+### Mesure ponctuelle avec les mods installés
+
+Sur Windows, préparer le module privé avec `build-local.cmd --installed-goals-2091`
+puis `./package-local.ps1 -Audit -InstalledGoals`. Le jeu doit être fermé
+avant chaque lancement. Le [script](../tools/run-installed-goal.ps1)
+affiche la cible sans démarrer GD par défaut.
+
+```powershell
+./tools/run-installed-goal.ps1 -Run -Level 127429461 -Mode r80
+./tools/run-installed-goal.ps1 -Run -Level 127429461 -Mode reference
+```
+
+Le module temporaire démarre depuis le menu au premier plan. Il utilise
+une copie en mémoire d'ID zéro avec `m_dontSave`, conserve les collisions et
+lance le retour au menu avant le traitement de la victoire. Seul le fichier
+de mesure ajouté par cette commande est retiré après la tentative.
+Les autres mods restent actifs et peuvent avoir leur propre télémétrie.
+
+Les deux modes conservent le même réglage de cadence et la partie commune
+de Chlorium. `reference` laisse les lots à Cocos. Le
+[rapport](../tools/score-installed-goal.py) refuse cette référence s'il
+détecte de l'activité R80. Les fichiers restent dans le sous-dossier
+`measurements` du module local. L'inventaire des mods, l'empreinte du
+niveau, le détail des images et le résultat sont à vérifier ensemble.
+
 ### Lecture d'un résultat
 
 Le plafond natif reste fixé à 240 FPS, VSync désactivée, détails et secousses
 conservés. En bas à droite, le compteur de FPS est accompagné de la mention
-\`AVEC CHLORIUM R80\`, \`AVEC CHLORIUM\` ou \`SANS CHLORIUM\` selon le module chargé.
+`AVEC CHLORIUM R80`, `AVEC CHLORIUM` ou `SANS CHLORIUM` sur le banc isolé.
 Le jeu doit être au premier plan avant de quitter le menu. Les deux retours
 successifs de `swapBuffers` donnent l'intervalle de l'application, coût du
 banc compris. Cet intervalle ne renseigne pas sur l'instant où la dalle

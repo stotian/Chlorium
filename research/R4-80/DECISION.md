@@ -157,3 +157,24 @@ de synchronisation étaient faux et WGL renvoyait zéro. Le minuteur Cocos
 valait 166 666 ticks à 10 MHz avant intervention et 41 666 après
 (16,667 puis 4,167 ms). Cette lecture ne détermine ni l'auteur du réglage
 initial ni le nombre d'images présentées pendant Defeated Circles.
+
+### Parcours directs avec les mods installés, 21 décembre 2026
+
+Les deux parcours de Defeated Circles auto v1 (127429461, 85 412 objets,
+1 118 784 octets) ont fini sur une mort à 61,7582436 %, sans entrée,
+avec la même liste de 35 modules, dont le module de mesure. Le minuteur
+échantillonné restait à 41 666 ticks et WGL à zéro. Le retour au menu a
+été observé dans les deux cas.
+
+| Parcours partiel | Images | Moyenne FPS | Médiane ms | p95 ms | Images > 4,167 ms |
+|---|---:|---:|---:|---:|---:|
+| R80 | 3 597 | 92,47 | 10,173 | 17,648 | 3 564 |
+| Cocos, groupes R80 désactivés | 4 474 | 115,21 | 8,446 | 13,465 | 4 181 |
+
+R80 a soumis 714 dessins sur 584 images. Les positions ont été prêtes
+890 fois et tardives 2 267 fois. Aucun échec de vérification signalé.
+La référence n'a enregistré aucune soumission ni position R80. Ce premier
+essai R80 précède l'ajout de l'empreinte du niveau et le changement de
+fenêtre du compteur FPS. Ces parcours incomplets sont des diagnostics.
+Ils suffisent pour écarter la cadence constante sur ces essais. Ils ne
+permettent ni de certifier la fin ni d'attribuer la mort à un mod.

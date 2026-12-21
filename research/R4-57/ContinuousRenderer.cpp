@@ -3,6 +3,7 @@
 #endif
 #ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
 #include "../R4-80/LiveGroups.hpp"
+extern "C" __declspec(dllexport) const char chloriumR80ReferenceIdentity[]="CHLORIUM_R80_REFERENCE_2091";
 #if defined(CHLORIUM_LIVE_ROOT_DRAW_R78) || !defined(CHLORIUM_DIRECT_PAGES_GD2091)
 #error R80 requires the isolated GD 2.2091 direct renderer
 #endif
@@ -141,6 +142,19 @@ void qualifyFrame(bool inLevel) noexcept {
 #endif
     if(!inLevel)return;
     try {
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+        // A/B only for the installed probe's unsaved level. Do not write
+        // settings or disable other mods, and resume normally on return.
+        static const bool reference=[]{
+            const auto mode=std::getenv("CHLORIUM_INSTALLED_MODE");
+            return mode && std::string_view(mode)=="reference" &&
+                std::getenv("CHLORIUM_INSTALLED_TOKEN") && GetModuleHandleW(L"local.chlorium.audit.dll");
+        }();
+        if(reference){
+            const auto play=PlayLayer::get();
+            if(play && play->m_level && play->m_level->m_dontSave && play->m_level->m_levelID.value()==0)return;
+        }
+#endif
         auto* loader=Loader::get();
         if(loader->getLoadingState()!=Loader::LoadingState::Done)return;
         // Geode returns a vector by value. Share this frame's snapshot across
