@@ -13,7 +13,7 @@ from audit_json import read_events
 
 PHASES = ('update_ms', 'visibility_ms', 'scene_ms', 'commands_ms', 'move_ms',
           'rotation_ms', 'transform_ms', 'area_ms', 'follow_ms',
-          'collisions_ms', 'particles_ms')
+          'collisions_ms', 'particles_ms', 'swap_ms', 'loop_gap_ms', 'previous_harness_ms')
 REQUIRED = ('frame', 'elapsed', 'game_time', 'percent', 'cpu_ms', 'frame_ms',
             'raw_frame_ms', 'segment', 'draws', 'foreground', 'context', 'paused',
             'dead1', 'dead2', 'included', 'reason', *PHASES)
@@ -72,6 +72,15 @@ def validate_events(events, goals):
             pacing.get('swap_interval') == 0 and
             abs(number(pacing.get('interval_seconds'), 'pacing interval') - 1 / 240) < 1e-6,
             'invalid frame pacing')
+    samples = [e for e in events if e['event'] == 'pacing_sample']
+    require(len(samples) >= 2 and samples[0].get('stage') == 'scene' and
+            all(s.get('stage') == 'game' for s in samples[1:]), 'missing in-game pacing samples')
+    for sample in samples:
+        require(sample.get('verified') is True and sample.get('cap_fps') == 240 and
+                sample.get('app_vsync') is False and sample.get('gd_vsync') is False and
+                sample.get('swap_interval') == 0 and
+                abs(number(sample.get('interval_seconds'), 'sampled interval') - 1 / 240) < 1e-6,
+                'pacing changed in game')
     window = unique(events, 'target_window')
     targeted = goal['from'] > 0 or goal['to'] < 100
     require(window.get('enabled') is targeted and window.get('from') == goal['from'] and
@@ -85,6 +94,9 @@ def validate_events(events, goals):
             'incomplete or invalid coverage')
     start = unique(events, 'goal_start')
     finish = unique(events, 'goal_finish')
+    end = unique(events, 'attempt_end')
+    require(end.get('completed') is True and end.get('foreground') is True and
+            end.get('minimized') is False, 'attempt incomplete or not in foreground')
     require(finish.get('isolated') is True and finish.get('level') == goal['level'] and
             finish.get('practice') is False and finish.get('presses') == 0 and
             finish.get('restarted') is False and finish['attempt'] == start['attempt'] and
@@ -170,12 +182,15 @@ def summarize(frames, budget):
             'over_budget_percent': 100 * over / len(values),
             'excess_ms': sum(max(t - budget, 0) for t in values),
             'average_fps': 1000 * len(values) / sum(values), 'minimum_fps': 1000 / values[-1],
-            'mean_ms': sum(values) / len(values), 'p95_ms': percentile(values, .95),
+            'mean_ms': sum(values) / len(values), 'p50_ms': percentile(values, .5),
+            'p95_ms': percentile(values, .95),
             'p99_ms': percentile(values, .99), 'p99_9_ms': percentile(values, .999),
             'worst': {'frame': worst['frame'], 'percent': worst['percent'], 'ms': worst['raw_frame_ms'],
                       'cpu_ms': worst['cpu_ms'], 'timers_ms': {key: worst[key] for key in PHASES}},
             # Timers may be nested. These are individual inclusive means, never summed.
-            'dominant_inclusive_timers_ms': dict(costs[:3])}
+            'dominant_inclusive_timers_ms': dict(costs[:3]),
+            'pacing_p50_ms': {key: percentile(sorted(r[key] for r in frames), .5)
+                              for key in ('cpu_ms', 'swap_ms', 'loop_gap_ms', 'previous_harness_ms')}}
 
 
 def score(path):

@@ -154,6 +154,8 @@ constexpr double targetFps=240.0; // Fixed playback ceiling, independent of each
 FrameGoal goal{};
 int allowedLevel=0;
 Clock::time_point lastSwap{},currentSwap{};
+double swapMs=0;
+HWND presentationWindow=nullptr;
 unsigned swapsThisFrame=0;
 std::uint64_t lastSwapFrame=0,currentSwapFrame=0;
 int goalAttempt=0;
@@ -275,6 +277,9 @@ struct FrameSample {
     int segment, draws, foreground, context, paused, dead1, dead2, included;
     std::string reason;
     std::array<double, 8> stages{};
+#ifdef CHLORIUM_FRAME_GOALS
+    double swapMs=0,loopGapMs=0,harnessMs=0;
+#endif
 };
 struct GpuSample { uint64_t frame; double elapsed, percent, ms; int second; };
 std::vector<FrameSample> pendingFrames;
@@ -606,18 +611,43 @@ bool foregroundIsGame() {
     DWORD process = 0;
     const auto window = GetForegroundWindow();
     if (!window || IsIconic(window)) return false;
+#ifdef CHLORIUM_FRAME_GOALS
+    if(!IsWindowVisible(window) || (presentationWindow && window!=presentationWindow))return false;
+#endif
     GetWindowThreadProcessId(window, &process);
     return process == GetCurrentProcessId();
 }
 #ifdef CHLORIUM_FRAME_GOALS
+bool samplePacing(const char* stage){
+    const auto dc=wglGetCurrentDC();
+    const auto window=dc?GetAncestor(WindowFromDC(dc),GA_ROOT):nullptr;
+    const auto proc=wglGetCurrentContext()?wglGetProcAddress("wglGetSwapIntervalEXT"):nullptr;
+    const auto address=reinterpret_cast<std::uintptr_t>(proc);
+    const auto swap=address>3 && address!=UINTPTR_MAX?reinterpret_cast<int(WINAPI*)()>(proc)():-1;
+    const auto interval=CCDirector::get()->getAnimationInterval();
+    const auto cap=GameManager::get()->m_customFPSTarget;
+    auto* app=CCApplication::sharedApplication();
+    LARGE_INTEGER frequency{};
+    const bool timerOk=QueryPerformanceFrequency(&frequency) &&
+        std::abs(app->m_nAnimationInterval.QuadPart-frequency.QuadPart/targetFps)<=1.0;
+    const bool valid=timerOk && window && window==presentationWindow && swap==0 &&
+        !app->getVerticalSyncEnabled() && !GameManager::get()->m_vsyncEnabled &&
+        std::isfinite(interval) && std::abs(interval-1.0/targetFps)<1e-6 && cap==targetFps;
+    line(fmt::format("{{\"event\":\"pacing_sample\",\"stage\":\"{}\",\"frame\":{},\"interval_seconds\":{},\"cap_fps\":{},\"swap_interval\":{},\"app_vsync\":{},\"gd_vsync\":{},\"timer_ticks\":{},\"verified\":{}}}",
+        stage,frameSequence,std::isfinite(interval)?interval:-1,std::isfinite(cap)?cap:-1,swap,
+        app->getVerticalSyncEnabled(),GameManager::get()->m_vsyncEnabled,app->m_nAnimationInterval.QuadPart,valid));
+    return valid;
+}
 // Only request activation once, in the menu before any measurements. If
 // Windows declines, wait for the user rather than overriding focus policy.
 bool goalWindowReady(){
     static const auto since=Clock::now();
     static unsigned focused=0;
     static bool requested=false;
-    if(foregroundIsGame()){
-        if(++focused==15)line("{\"event\":\"goal_focus\",\"verified\":true}");
+    const auto window=GetAncestor(WindowFromDC(wglGetCurrentDC()),GA_ROOT);
+    if(window!=presentationWindow){presentationWindow=window;focused=0;}
+    if(presentationWindow && foregroundIsGame()){
+        if(focused<15)++focused;
         return focused>=15;
     }
     focused=0;
@@ -686,13 +716,18 @@ void flushTelemetry(bool final) {
     }
     std::string batch;
     batch.reserve(pendingFrames.size() * 160);
-    for (const auto& frame : pendingFrames)
-        batch += fmt::format("{},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{},{},{},{},{},{},{},{},{},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f}\n",
+    for (const auto& frame : pendingFrames) {
+        batch += fmt::format("{},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{},{},{},{},{},{},{},{},{},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f}",
             frame.frame, frame.elapsed, frame.gameTime, frame.percent, frame.cpuMs, frame.frameMs, frame.rawFrameMs,
             frame.updateMs, frame.visibilityMs, frame.sceneMs,
             frame.segment, frame.draws, frame.foreground, frame.context, frame.paused, frame.dead1, frame.dead2, frame.included, frame.reason,
             frame.stages[0], frame.stages[1], frame.stages[2], frame.stages[3],
             frame.stages[4], frame.stages[5], frame.stages[6], frame.stages[7]);
+#ifdef CHLORIUM_FRAME_GOALS
+        batch += fmt::format(",{:.6f},{:.6f},{:.6f}",frame.swapMs,frame.loopGapMs,frame.harnessMs);
+#endif
+        batch += '\n';
+    }
     frameTrace.write(batch.data(), batch.size()); frameTrace.flush(); pendingFrames.clear();
     batch.clear();
     for (const auto& sample : pendingGpu)
@@ -705,7 +740,8 @@ bool recordFrame(PlayLayer* play, Clock::time_point before, Clock::time_point af
 #ifdef CHLORIUM_FRAME_GOALS
     // Measure the spacing between completed application swaps. This includes
     // instrumentation overhead and is not a hardware scan-out timestamp.
-    const double rawInterval=std::chrono::duration<double,std::milli>(currentSwap-lastSwap).count();
+    const double rawInterval=lastSwap==Clock::time_point{} || currentSwapFrame!=frameSequence?0:
+        std::chrono::duration<double,std::milli>(currentSwap-lastSwap).count();
 #else
     const double rawInterval = std::chrono::duration<double,std::milli>(after - lastEnd).count();
 #endif
@@ -830,11 +866,21 @@ bool recordFrame(PlayLayer* play, Clock::time_point before, Clock::time_point af
          BProfiler::currentMilliseconds("rotation"), BProfiler::currentMilliseconds("transform"),
          BProfiler::currentMilliseconds("area"), BProfiler::currentMilliseconds("follow"),
          BProfiler::currentMilliseconds("collisions"), BProfiler::currentMilliseconds("particles")}});
+#ifdef CHLORIUM_FRAME_GOALS
+    auto& sample=pendingFrames.back();
+    sample.swapMs=swapMs;
+    sample.loopGapMs=std::chrono::duration<double,std::milli>(before-lastEnd).count();
+    sample.harnessMs=previousHarnessMs;
+#endif
     return included;
 }
 void finish(bool fullLevel, const char* reason) {
     if (finishing) return;
     finishing = true;
+#ifdef CHLORIUM_FRAME_GOALS
+    line(fmt::format("{{\"event\":\"attempt_end\",\"frame\":{},\"completed\":{},\"foreground\":{},\"minimized\":{},\"reason\":{}}}",
+        frameSequence,fullLevel,foregroundIsGame(),IsIconic(presentationWindow)!=FALSE,matjson::Value(reason).dump()));
+#endif
     bool censusVerified = true;
 #ifdef CHLORIUM_AREA_WORK_CENSUS
     censusVerified = flushAreaCensus(fullLevel);
@@ -859,7 +905,8 @@ void finish(bool fullLevel, const char* reason) {
 #ifdef CHLORIUM_NATIVE_PASS_CAPTURE
     passCaptureVerified = chlorium::research::pass::finish();
 #endif
-    stop((fullLevel || targetCompleted) && deaths == 0 && graphicsVerified && mathVerified && visualVerified && targetedMathActive && snapshotsActive && passCaptureVerified && fieldWatchVerified && censusVerified,
+    if(!fullLevel && !targetCompleted){stop(false,reason);return;}
+    stop(deaths == 0 && graphicsVerified && mathVerified && visualVerified && targetedMathActive && snapshotsActive && passCaptureVerified && fieldWatchVerified && censusVerified,
         deaths != 0 ? "Run contains deaths; paired performance/visual validation rejected" :
         fullLevel && !censusVerified ? "Missing, truncated or unwritable Area diagnostic" :
         !fieldWatchVerified ? "Native field-read diagnostic is incomplete; no reader coverage claim is valid" :
@@ -953,7 +1000,12 @@ void tick() {
         stopRequestPath = std::string(path) + ".stop-request";
         frameTrace.open(std::string(path) + ".frames.csv", std::ios::trunc);
         gpuTrace.open(std::string(path) + ".gpu.csv", std::ios::trunc);
-        frameTrace << "frame,elapsed,game_time,percent,cpu_ms,frame_ms,raw_frame_ms,update_ms,visibility_ms,scene_ms,segment,draws,foreground,context,paused,dead1,dead2,included,reason,commands_ms,move_ms,rotation_ms,transform_ms,area_ms,follow_ms,collisions_ms,particles_ms\n";
+        frameTrace << "frame,elapsed,game_time,percent,cpu_ms,frame_ms,raw_frame_ms,update_ms,visibility_ms,scene_ms,segment,draws,foreground,context,paused,dead1,dead2,included,reason,commands_ms,move_ms,rotation_ms,transform_ms,area_ms,follow_ms,collisions_ms,particles_ms";
+#ifdef CHLORIUM_FRAME_GOALS
+        if(!report || !frameTrace || !gpuTrace){stop(false,"Failed to open benchmark traces");return;}
+        frameTrace << ",swap_ms,loop_gap_ms,previous_harness_ms";
+#endif
+        frameTrace << '\n';
         gpuTrace << "frame,elapsed,percent,second,gpu_ms\n";
         if (!selectAuthorizedLevel(std::getenv("CHLORIUM_BENCHMARK_LEVEL"))) {
             stop(false, "Level not in the user-authorized allowlist"); return;
@@ -1104,7 +1156,52 @@ void tick() {
             stop(first == 77 && remapped == 102 && restored == 77,
                 "GPU storage replacement must invalidate a shadow even when buffer IDs and capacity stay equal"); return;
         }
+#ifdef CHLORIUM_FRAME_GOALS
+        // Measure the application timer independently of the level server.
+        // Distinguish the app's sync flag from its explicit timer setting.
+        static unsigned samples=0;
+        static Clock::time_point baseline;
+        static bool menuDone=false;
+        if(!menuDone){
+            auto* app=CCApplication::sharedApplication();
+            static const auto menuStart=Clock::now();
+            if(Clock::now()-menuStart>std::chrono::seconds(90)){stop(false,"Menu pacing timed out");return;}
+            if(!goalWindowReady()){samples=(samples/70)*70;return;}
+            if(!samples){
+                auto proc=wglGetProcAddress("wglSwapIntervalEXT");
+                auto address=reinterpret_cast<std::uintptr_t>(proc);
+                if(address<=3 || address==UINTPTR_MAX || !reinterpret_cast<BOOL(WINAPI*)(int)>(proc)(0)){
+                    stop(false,"Cannot disable menu swap interval");return;
+                }
+                auto settings=GameManager::get();
+                settings->m_customFPSTarget=static_cast<float>(targetFps);
+                settings->setGameVariable("0116",true);
+                settings->updateCustomFPS();
+            }
+            ++samples;
+            if(samples%70==10)baseline=Clock::now();
+            if(samples%70==0){
+                const double ms=std::chrono::duration<double,std::milli>(Clock::now()-baseline).count()/60;
+                line(fmt::format("{{\"event\":\"menu_pacing\",\"step\":{},\"mean_ms\":{},\"app_vsync\":{},\"gd_vsync\":{},\"timer_ticks\":{},\"vsync_ticks\":{}}}",
+                    samples/70,ms,app->getVerticalSyncEnabled(),GameManager::get()->m_vsyncEnabled,
+                    app->m_nAnimationInterval.QuadPart,app->m_nVsyncInterval.QuadPart));
+                if(samples==70){
+                    GameManager::get()->m_vsyncEnabled=false;
+                    app->toggleVerticalSync(false);
+                }else if(samples==140){
+                    app->setAnimationInterval(1.0/targetFps);
+                }else menuDone=true;
+            }
+            return;
+        }
+#endif
         if (!downloaded) {
+#ifdef CHLORIUM_FRAME_GOALS
+            static const auto requested=Clock::now();
+            if(Clock::now()-requested>std::chrono::minutes(5)){
+                stop(false,"Level download timed out before gameplay");return;
+            }
+#endif
             if (downloadStarted) return;
             downloadStarted = true;
             auto manager = GameLevelManager::get();
@@ -1120,6 +1217,7 @@ void tick() {
         if (loading) return;
 #ifdef CHLORIUM_FRAME_GOALS
         if(!goalWindowReady())return;
+        line("{\"event\":\"goal_focus\",\"verified\":true}");
 #endif
         loading = true;
         using SwapInterval = BOOL(WINAPI*)(int);
@@ -1131,6 +1229,15 @@ void tick() {
         };
         const auto swap = reinterpret_cast<SwapInterval>(resolveWgl("wglSwapIntervalEXT"));
         const auto getSwap = reinterpret_cast<GetSwapInterval>(resolveWgl("wglGetSwapIntervalEXT"));
+#ifdef CHLORIUM_FRAME_GOALS
+        // The application also paces mainLoop independently of the GL swap.
+        auto* app=CCApplication::sharedApplication();
+        line(fmt::format("{{\"event\":\"pacing_before\",\"app_vsync\":{},\"gd_vsync\":{},\"timer_ticks\":{},\"vsync_ticks\":{}}}",
+            app->getVerticalSyncEnabled(),GameManager::get()->m_vsyncEnabled,
+            app->m_nAnimationInterval.QuadPart,app->m_nVsyncInterval.QuadPart));
+        GameManager::get()->m_vsyncEnabled=false;
+        app->toggleVerticalSync(false);
+#endif
         if (!wglGetCurrentContext() || !swap || !getSwap || !swap(0) || getSwap() != 0) {
             stop(false, "Cannot verify disabled VSync for the isolated campaign"); return;
         }
@@ -1138,6 +1245,9 @@ void tick() {
         settings->m_customFPSTarget = static_cast<float>(targetFps);
         settings->setGameVariable("0116", true);
         settings->updateCustomFPS();
+#ifdef CHLORIUM_FRAME_GOALS
+        app->setAnimationInterval(1.0/targetFps);
+#endif
         const auto interval = CCDirector::get()->getAnimationInterval();
         const bool pacingVerified = std::isfinite(interval) && std::abs(interval - 1.0 / targetFps) < 1e-6;
         line(fmt::format("{{\"event\":\"frame_pacing\",\"target_fps\":{},\"interval_seconds\":{},\"swap_interval\":{},\"verified\":{}}}",
@@ -1203,6 +1313,10 @@ void tick() {
         CCNode* owner = play->getParent();
         while (owner && owner != scene) owner = owner->getParent();
         if (!owner) return;
+#ifdef CHLORIUM_FRAME_GOALS
+        if(!foregroundBeforeFrame || !foregroundIsGame()){finish(false,"Lost foreground during scene transition");return;}
+        if(!samplePacing("scene")){finish(false,"Pacing changed during scene transition");return;}
+#endif
         line(fmt::format("{{\"event\":\"test_quality\",\"low_detail_requested\":false,\"disable_shake_requested\":{},\"low_detail_effective\":{},\"skip_camera_shake_effective\":{}}}",
             disableCameraShake, play->m_lowDetailMode, play->m_skipCameraShake));
         if (play->m_lowDetailMode || play->m_skipCameraShake != disableCameraShake) {
@@ -1287,13 +1401,18 @@ void tick() {
     // The engine owns both simulation timing and presentation in this test.
 #ifdef CHLORIUM_FRAME_GOALS
     const auto now=play->m_gameState.m_totalTime;
-    if(restarted || goalPresses || play->m_attempts!=goalAttempt || play->m_isPracticeMode ||
-       play->m_isPaused || !std::isfinite(now) || now<previousGameTime){
-        finish(false,"Interrupted auto traversal, practice mode or button input");return;
-    }
+    if(restarted){finish(false,"Level restarted");return;}
+    if(goalPresses){finish(false,"Button input during auto traversal");return;}
+    if(play->m_attempts!=goalAttempt){finish(false,"Attempt counter changed");return;}
+    if(play->m_isPracticeMode){finish(false,"Practice mode enabled");return;}
+    if(play->m_isPaused){finish(false,"Game paused");return;}
+    if(!foregroundBeforeFrame || !foregroundIsGame()){finish(false,"Game lost foreground");return;}
+    if(!std::isfinite(now) || now<previousGameTime){finish(false,"Invalid or decreasing game clock");return;}
     previousGameTime=now;
 #endif
+#ifndef CHLORIUM_FRAME_GOALS
     if (inTarget(play)) glFlush();
+#endif
     if (play->m_player1->m_isDead || playerTwoDead(play)) {
         if (!deathRecorded) {
             deathRecorded = true; ++deaths;
@@ -1320,6 +1439,10 @@ void tick() {
     if (second != progressSecond) {
         progressSecond = second;
         flushTelemetry(false);
+#ifdef CHLORIUM_FRAME_GOALS
+        if(!report || !frameTrace || !gpuTrace){finish(false,"Failed to write benchmark traces");return;}
+        if(!samplePacing("game")){finish(false,"Pacing changed during gameplay");return;}
+#endif
         chlorium::matrix::Snapshot matrix;
         if (matrixSnapshot(matrix)) {
             const auto& m = matrix.matrices;
@@ -1414,11 +1537,15 @@ class $modify(AutoBenchmarkPresentation, CCEGLView) {
                 PlayLayer::get()->m_gameState.m_totalTime, elapsed());
             capturedThisFrame = capturedThisFrame || frameWatch.captureCount() != capturesBefore;
         }
+#ifdef CHLORIUM_FRAME_GOALS
+        const auto swapStart=Clock::now();
+#endif
         CCEGLView::swapBuffers();
 #ifdef CHLORIUM_FRAME_GOALS
         if(running){
             lastSwap=currentSwap;
             currentSwap=Clock::now();
+            swapMs+=std::chrono::duration<double,std::milli>(currentSwap-swapStart).count();
             lastSwapFrame=currentSwapFrame;
             currentSwapFrame=frameSequence;
             ++swapsThisFrame;
@@ -1511,6 +1638,7 @@ class $modify(AutoBenchmarkDirector, CCDisplayLinkDirector) {
         frameHadContext = false; issuedQuery = -1; ++frameSequence;
 #ifdef CHLORIUM_FRAME_GOALS
         swapsThisFrame=0;
+        swapMs=0;
 #endif
 #ifdef CHLORIUM_AREA_WORK_CENSUS
         beginAreaCensusFrame(frameSequence);
