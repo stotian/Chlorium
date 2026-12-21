@@ -74,3 +74,25 @@ and runner reject earlier R67 binaries without that identity/telemetry.
 R67 is separately fingerprinted; R65/R66 FPS results describe their frozen earlier
 binaries and are not relabelled as current R67 performance proof. Retaining the
 canonical upload adds work; its actual cost must be measured in the paired campaign.
+
+## GD 2.2091 and Geode 6.0.0, experimental source profile
+
+`build-local.cmd --direct-pages-2091` selects the continuous direct path in
+`build-direct-2091`. Its CMake switch is `CHLORIUM_EXPERIMENTAL_DIRECT_PAGES`
+(default OFF). `package-local.ps1 -Experimental -DirectPages` reads that
+directory, checks the port and native-authority markers, and writes to
+`dist-direct-2091` by default. It retains the normal mod ID to avoid loading two
+copies of Chlorium together. Use a separate game copy for this variant.
+
+The port uses the draw body and Cocos layout already recorded for GD 2.2091 in
+`NativeStreamingUploads.cpp` and `NativeQuadRenderer.cpp`. One frame-local list
+of mods supplies both the isolation and callback checks. A level appearing after
+the frame check stays native until the next eligible frame. The build keeps the
+normal Area quotient optimization and detached-scene pause guard. The original
+VBO upload is still required for consumers outside the draw.
+
+R72/R76 interception sites are specific to GD 2.2081 and are excluded. This
+profile does not enable the two-frame R78 root trace, suppress gameplay updates,
+replace shaders or promote the static renderer. The prior fixture and gameplay
+results predate this port. No compilation, installation or test was performed
+for this source revision.

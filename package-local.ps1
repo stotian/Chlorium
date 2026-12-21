@@ -1,16 +1,22 @@
-param([string]$OutputDirectory = 'dist', [switch]$Audit, [switch]$Experimental)
+param([string]$OutputDirectory = 'dist', [switch]$Audit, [switch]$Experimental, [switch]$DirectPages)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = $PSScriptRoot
-$cachePath = Join-Path $root 'build\CMakeCache.txt'
+if ($DirectPages -and (!$Experimental -or $Audit)) { throw 'Direct pages require -Experimental without -Audit' }
+if ($DirectPages -and !$PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = 'dist-direct-2091' }
+$buildRoot = if ($DirectPages) { Join-Path $root 'build-direct-2091' } else { Join-Path $root 'build' }
+$cachePath = Join-Path $buildRoot 'CMakeCache.txt'
 if (!(Test-Path -LiteralPath $cachePath)) { throw 'Configure and compile before packaging' }
 $cacheText = Get-Content -LiteralPath $cachePath -Raw
+$directBuild = $cacheText -match '(?m)^CHLORIUM_EXPERIMENTAL_DIRECT_PAGES:BOOL=ON\r?$'
+if ([bool]$DirectPages -ne $directBuild) { throw 'Direct page build and package selection differ' }
 $auditBuild = $cacheText -match '(?m)^CHLORIUM_RUNTIME_AUDIT:BOOL=ON\r?$'
 $harnessOnly = $cacheText -match '(?m)^CHLORIUM_AUDIT_HARNESS_ONLY:BOOL=ON\r?$'
 $orbitProbe = $cacheText -match '(?m)^CHLORIUM_ORBIT_BENCHMARK:BOOL=ON\r?$'
 $nativeQuads = $cacheText -match '(?m)^CHLORIUM_EXPERIMENTAL_NATIVE_QUADS:BOOL=ON\r?$'
 $nativeVertex = $cacheText -match '(?m)^CHLORIUM_NATIVE_VERTEX_PARITY:BOOL=ON\r?$'
 $baseRenderer = $nativeQuads -and $nativeVertex
+if ($DirectPages -and !$baseRenderer) { throw 'Direct pages require the native Cocos vertex profile' }
 $snapshots = $cacheText -match '(?m)^CHLORIUM_EXPERIMENTAL_NATIVE_SNAPSHOTS:BOOL=ON\r?$'
 $staticRenderer = $cacheText -match '(?m)^CHLORIUM_EXPERIMENTAL_STATIC_RENDERER:BOOL=ON\r?$'
 $intrusiveProfiler = $cacheText -match '(?m)^CHLORIUM_ENABLE_PROFILER:BOOL=ON\r?$'
@@ -27,8 +33,9 @@ $retiredAtlas = $cacheText -match '(?m)^CHLORIUM_NATIVE_ATLAS_CACHE:BOOL=ON\r?$'
 if (!$Audit -and $retiredAtlas) { throw 'The retired GPU atlas cache cannot be packaged as a normal mod' }
 if ((($snapshots -and !$baseRenderer) -or $streaming -or $area -or $matrix -or $affine -or $areaMath -or $heap) -and !$Experimental) { throw 'Use -Experimental with a separate output directory for alternate research builds' }
 if (!$Audit -and !$Experimental -and !$baseRenderer) { throw 'Legacy Chlorium is archived; the default package requires the native-vertex renderer' }
+$out = [IO.Path]::GetFullPath((Join-Path $root $OutputDirectory)).TrimEnd([char[]]'\/')
 if ($Experimental -and ((!$snapshots -and !$streaming -and !$area -and !$matrix -and !$affine -and !$areaMath -and !$heap) -or $Audit -or
-    [IO.Path]::GetFullPath((Join-Path $root $OutputDirectory)) -eq (Join-Path $root 'dist'))) {
+    $out -eq (Join-Path $root 'dist'))) {
     throw 'An experimental package requires an isolated experimental build and output directory'
 }
 if ([bool]$Audit -ne $auditBuild) {
@@ -40,7 +47,6 @@ if (!$Audit -and ($harnessOnly -or $orbitProbe -or $intrusiveProfiler -or $exper
 if (!$Audit -and $staticRenderer -and !$snapshots) {
     throw 'The incomplete static renderer is development-only; create a normal native-compatible build'
 }
-$out = Join-Path $root $OutputDirectory
 New-Item -ItemType Directory -Force $out | Out-Null
 $manifest = Get-Content (Join-Path $root 'mod.json') -Raw | ConvertFrom-Json
 if ($manifest.gd.win -ne '2.2091') { throw 'Unexpected game version' }
@@ -59,12 +65,13 @@ else {
     $manifest.settings.PSObject.Properties.Remove('ingame_enable')
     $manifest.settings.PSObject.Properties.Remove('use_mapped_buffers')
 }
+if ($DirectPages) { $manifest.name = 'Chlorium Direct Pages 2.2091 (experimental)' }
 if ($Experimental -and (!$snapshots -or $nativeQuads)) {
     $manifest.settings.enabled.name = 'Activer cette experience'
     $manifest.settings.PSObject.Properties.Remove('ingame_enable')
     $manifest.settings.PSObject.Properties.Remove('use_mapped_buffers')
 }
-$dll = Join-Path $root 'build\local.chlorium.dll'
+$dll = Join-Path $buildRoot 'local.chlorium.dll'
 if ($manifest.version -notmatch '^v?[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|prerelease)(?:\.[0-9]+)?)?$') {
     throw 'Version must use the restricted Geode prerelease format'
 }
@@ -94,7 +101,17 @@ if ($pipeline -ne $binaryText.Contains('CHLORIUM_EXPERIMENTAL_MATH_PIPELINE_V1')
 if ($heap -ne $binaryText.Contains('CHLORIUM_EXPERIMENTAL_HEAP_RELEASE_V1')) { throw 'Heap release identity mismatch' }
 if ($snapshots -ne $binaryText.Contains('CHLORIUM_EXPERIMENTAL_NATIVE_SNAPSHOTS_V1')) { throw 'Native snapshot build identity mismatch' }
 if ($snapshots -and $binaryText.Contains('CHLORIUM_NATIVE_ATLAS_CACHE_IMPLEMENTATION_V1')) { throw 'Snapshot builds must not include the retired atlas cache' }
-if ($nativeQuads -and (!$binaryText.Contains('CHLORIUM_NATIVE_CANONICAL_BACKEND_V10') -or !$binaryText.Contains('CHLORIUM_CANONICAL_AREA_QUOTIENTS_V10'))) { throw 'Canonical renderer identity mismatch: rebuild before packaging' }
+if ($directBuild -ne $binaryText.Contains('CHLORIUM_DIRECT_PAGES_GD2091')) { throw 'Direct page DLL identity mismatch' }
+if ($directBuild) {
+    foreach ($marker in @('CHLORIUM_RESIDENT_CONTINUOUS_R57','CHLORIUM_DIRECT_VERTEX_PAGES_R65',
+        'CHLORIUM_DIRECT_CONTEXT_GUARD_R67','CHLORIUM_NATIVE_VERTEX_AUTHORITY_R67','CHLORIUM_DETACHED_PAUSE_GUARD_V1')) {
+        if (!$binaryText.Contains($marker)) { throw "Missing direct page contract $marker" }
+    }
+    foreach ($marker in @('CHLORIUM_NATIVE_CANONICAL_BACKEND_V10','CHLORIUM_RUNTIME_AUDIT_BINARY_V1',
+        'CHLORIUM_LIVE_ROOT_DRAW_R78','CHLORIUM_NATIVE_ROTATION_TRACE_R72','CHLORIUM_CANONICAL_GPU_COPY_R73')) {
+        if ($binaryText.Contains($marker)) { throw "Incompatible direct page component $marker" }
+    }
+} elseif ($nativeQuads -and (!$binaryText.Contains('CHLORIUM_NATIVE_CANONICAL_BACKEND_V10') -or !$binaryText.Contains('CHLORIUM_CANONICAL_AREA_QUOTIENTS_V10'))) { throw 'Canonical renderer identity mismatch: rebuild before packaging' }
 if ($baseRenderer -and $binaryText.Contains('CHLORIUM_NATIVE_VERTEX_BACKEND_V5')) { throw 'Retired V5 renderer cannot be packaged as the canonical renderer' }
 $binaryText = $null
 $package = Join-Path $out "$id.geode"

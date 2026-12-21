@@ -1,4 +1,4 @@
-#if defined(CHLORIUM_EXPERIMENTAL_AREA_DIVISIONS) || defined(CHLORIUM_NATIVE_CANONICAL_V10)
+#if defined(CHLORIUM_EXPERIMENTAL_AREA_DIVISIONS) || defined(CHLORIUM_NATIVE_CANONICAL_V10) || defined(CHLORIUM_DIRECT_PAGES_GD2091)
 #include "AreaDivisionPatch.hpp"
 #include <Geode/Geode.hpp>
 #include <windows.h>

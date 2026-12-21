@@ -5,9 +5,11 @@
 #include <Geode/modify/CCSpriteBatchNode.hpp>
 #include <Geode/modify/CCTextureAtlas.hpp>
 #include <Geode/modify/CCDisplayLinkDirector.hpp>
+#ifndef CHLORIUM_DIRECT_VERTEX_PAGES_R65
 #include "../R4-49/NativeReplay.hpp"
-#include "../R4-46/NativeHandoffContract.hpp"
 #include "TargetBackup.hpp"
+#endif
+#include "../R4-46/NativeHandoffContract.hpp"
 #include "ContinuousStats.hpp"
 #ifdef CHLORIUM_NATIVE_FIELD_WATCH_R69
 #include "../R4-69/TraceAdapter.hpp"
@@ -16,6 +18,8 @@
 #include "../R4-72/TraceAdapter.hpp"
 #endif
 #ifdef CHLORIUM_DIRECT_VERTEX_PAGES_R65
+#include <Geode/cocos/platform/win32/CCGL.h>
+#include <emmintrin.h>
 #include "../R4-65/DirectAtlas.hpp"
 #include "../R4-65/DirectStats.hpp"
 extern "C" __declspec(dllexport) const char chloriumDirectVertexPagesIdentity[]="CHLORIUM_DIRECT_VERTEX_PAGES_R65";
@@ -28,9 +32,12 @@ extern "C" __declspec(dllexport) const char chloriumAdaptiveVertexPagesIdentity[
 #endif
 #include <atomic>
 #include <unordered_map>
+#include <vector>
 #ifdef CHLORIUM_RESIDENT_FAST_R58
+#ifndef CHLORIUM_DIRECT_VERTEX_PAGES_R65
 #include "../R4-58/CanonicalIndexCache.hpp"
 #include "../R4-58/NativeDrawSuppression.hpp"
+#endif
 extern "C" __declspec(dllexport) const char chloriumFastIdentity[]="CHLORIUM_RESIDENT_FAST_R58";
 #endif
 #ifdef CHLORIUM_NATIVE_STREAM_DIRECT_R61
@@ -46,7 +53,14 @@ extern "C" __declspec(dllexport) const char chloriumUploadDeferralIdentity[]="CH
 
 using namespace geode::prelude;
 extern "C" __declspec(dllexport) const char chloriumContinuousIdentity[]="CHLORIUM_RESIDENT_CONTINUOUS_R57";
+#ifdef CHLORIUM_DIRECT_PAGES_GD2091
+static_assert(GEODE_COMP_GD_VERSION==22091 && sizeof(void*)==8 && CC_TEXTURE_ATLAS_USE_VAO==0);
+static_assert(sizeof(ccV3F_C4B_T2F)==24 && sizeof(ccV3F_C4B_T2F_Quad)==96);
+static_assert(offsetof(CCTextureAtlas,m_uTotalQuads)==0x4c && offsetof(CCTextureAtlas,m_uCapacity)==0x50);
+static_assert(offsetof(CCTextureAtlas,m_pQuads)==0x60);
+#else
 static_assert(offsetof(CCSprite,m_sQuad)==0x1cc && offsetof(CCSprite,m_transformToBatch)==0x17c);
+#endif
 static_assert(offsetof(CCTextureAtlas,m_pBuffersVBO)==0x40);
 #if defined(CHLORIUM_NATIVE_UPLOAD_DEFERRAL_R59) || defined(CHLORIUM_DIRECT_VERTEX_PAGES_R65)
 static_assert(offsetof(CCTextureAtlas,m_bDirty)==0x48);
@@ -59,15 +73,19 @@ std::atomic<DWORD> ownerThread{0};
 #ifdef CHLORIUM_DIRECT_VERTEX_PAGES_R65
 directvertices::DirectAtlas directAtlas;
 bool directCallbacks=false;
-bool nativeDirectCallbacks(){
+bool nativeDirectCallbacks(const std::vector<Mod*>& mods){
     const auto module=GetModuleHandleW(L"libcocos2d.dll");if(!handoff::nativeAtlasBody(module))return false;
     const auto base=reinterpret_cast<std::uintptr_t>(module);
-    for(const auto mod:Loader::get()->getAllMods())if(mod!=Mod::get())for(const auto hook:mod->getHooks())
-        if(hook->isEnabled() && (hook->getAddress()==base+0xa6350 || hook->getAddress()==base+0x10760 || hook->getAddress()==base+0x87fe0))return false;
+    for(const auto mod:mods)if(mod!=Mod::get())for(const auto hook:mod->getHooks()){
+        if(!hook->isEnabled())continue;
+        const auto address=hook->getAddress();
+        if(address==base+handoff::drawRva || address==base+handoff::getterRva || address==base+handoff::bindRva)return false;
+    }
     return true;
 }
 #endif
 thread_local CCSpriteBatchNode* currentBatch=nullptr;
+#ifndef CHLORIUM_DIRECT_VERTEX_PAGES_R65
 std::uintptr_t levelAddress=0;unsigned levelId=0;
 HGLRC cacheContext=nullptr;
 struct Cache {
@@ -82,14 +100,16 @@ std::unordered_map<std::uintptr_t,Cache> caches;
 batchreplay::TargetBackup backup;
 std::vector<pass::SpriteRecord> sources;
 std::vector<unsigned char> vertices,indices;
+#endif
 #ifdef CHLORIUM_RESIDENT_FAST_R58
-std::span<const unsigned char> indexView;
 struct FastStats {
     std::uint64_t version=58,indexReads=0,indexBytes=0,indexReuses=0,nativePointBatches=0,suppressedNativeDraws=0;
     std::uint64_t checkpointsSaved=0,preSubmitDeclines=0;
 } fastStats;
-NativeDrawSuppression suppression;
 bool isolatedIndexWriters=false;
+#ifndef CHLORIUM_DIRECT_VERTEX_PAGES_R65
+std::span<const unsigned char> indexView;
+NativeDrawSuppression suppression;
 bool indexWriterBody(){
     const auto module=GetModuleHandleW(L"libcocos2d.dll");
     if(!handoff::nativeAtlasBody(module))return false;
@@ -99,13 +119,35 @@ bool indexWriterBody(){
     for(unsigned n=0;n<156;++n)hash=(hash^base[0xa69c0+n])*1099511628211ull;
     return hash==0xe348dc857131a9f0ull;
 }
-bool isolatedMods(){
-    if(Loader::get()->getLoadingState()!=Loader::LoadingState::Done)return false;
-    for(const auto mod:Loader::get()->getAllMods())if(mod->isLoaded()){
+#endif
+bool isolatedMods(const std::vector<Mod*>& mods){
+    for(const auto mod:mods)if(mod->isLoaded()){
         const auto& id=mod->getID();
         if(id!="geode.loader" && id!="geode.node-ids" && id!="local.chlorium" && id!="local.chlorium.audit")return false;
     }
     return true;
+}
+void qualifyFrame(bool inLevel) noexcept {
+    PostState preserve;
+    isolatedIndexWriters=false;
+#ifdef CHLORIUM_DIRECT_VERTEX_PAGES_R65
+    directCallbacks=false;
+#endif
+    if(!inLevel)return;
+    try {
+        auto* loader=Loader::get();
+        if(loader->getLoadingState()!=Loader::LoadingState::Done)return;
+        // Geode returns a vector by value. Share this frame's snapshot across
+        // both checks, then discard it so new mods and hooks are seen next frame.
+        const auto mods=loader->getAllMods();
+        if(!isolatedMods(mods))return;
+#ifdef CHLORIUM_DIRECT_VERTEX_PAGES_R65
+        directCallbacks=nativeDirectCallbacks(mods);
+#endif
+        isolatedIndexWriters=true;
+    } catch(...) {
+        // A missing snapshot never authorizes a private draw.
+    }
 }
 #endif
 #ifdef CHLORIUM_NATIVE_UPLOAD_DEFERRAL_R59
@@ -126,6 +168,7 @@ bool objectLayer(CCNode* node){
     for(unsigned depth=0;node && depth<64;++depth,node=node->m_pParent)if(node==play->m_objectLayer)return true;
     return false;
 }
+#ifndef CHLORIUM_DIRECT_VERTEX_PAGES_R65
 void source(CCSprite* sprite,pass::SpriteRecord& out){
     out.sprite=reinterpret_cast<std::uintptr_t>(sprite);out.id=sprite->m_uID;out.atlasIndex=sprite->m_uAtlasIndex;
     out.flags=flag(&sprite->m_bShouldBeHidden)|flag(&sprite->m_bDirty)<<1|flag(&sprite->m_bRecursiveDirty)<<2|
@@ -313,6 +356,7 @@ struct DiscardNative {
         glDisable(GL_RASTERIZER_DISCARD);
     }
 };
+#endif
 }
 }
 #ifdef CHLORIUM_RESIDENT_FAST_R58
@@ -359,17 +403,13 @@ class $modify(ChloriumContinuousFrame,CCDisplayLinkDirector){
     void mainLoop(){
         using namespace chlorium::research::continuous;
         DWORD expected=0;ownerThread.compare_exchange_strong(expected,GetCurrentThreadId());
-        if(ownerThread.load()==GetCurrentThreadId() && PlayLayer::get())++stats.frames;
-#ifdef CHLORIUM_RESIDENT_FAST_R58
-        // The mod graph may still change during startup; inspect it only inside a level.
-        if(ownerThread.load()==GetCurrentThreadId())isolatedIndexWriters=PlayLayer::get() && isolatedMods();
-#ifdef CHLORIUM_DIRECT_VERTEX_PAGES_R65
         if(ownerThread.load()==GetCurrentThreadId()){
-            PostState preserve;
-            directCallbacks=(PlayLayer::get()?isolatedIndexWriters:isolatedMods()) && nativeDirectCallbacks();
+            const bool inLevel=PlayLayer::get()!=nullptr;
+            if(inLevel)++stats.frames;
+#ifdef CHLORIUM_RESIDENT_FAST_R58
+            qualifyFrame(inLevel);
+#endif
         }
-#endif
-#endif
 #ifdef CHLORIUM_GROUP_STATE_TRACE_R63
         if(ownerThread.load()==GetCurrentThreadId())chlorium::research::grouptrace::begin(PlayLayer::get(),isolatedIndexWriters && enabled());
 #endif
@@ -449,7 +489,7 @@ class $modify(ChloriumContinuousAtlas,CCTextureAtlas){
             ++stats.committed;stats.committedQuads+=count;
         }else{++stats.nativeFallbacks;drawNative();}
         return;
-#endif
+#else
         if(!attempt(this,count,first)){++stats.nativeFallbacks;drawNative();return;}
         DiscardNative discard;
         if(!discard.active){
@@ -466,6 +506,7 @@ class $modify(ChloriumContinuousAtlas,CCTextureAtlas){
         backup.commit();++stats.committed;stats.committedQuads+=count;
 #else
         drawNative();backup.commit();++stats.committed;stats.committedQuads+=count;
+#endif
 #endif
     }
 };

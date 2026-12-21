@@ -1,5 +1,8 @@
 // Read as data by the packager; never load a DLL to determine its build type.
 extern "C" {
+#ifdef CHLORIUM_DIRECT_PAGES_GD2091
+__declspec(dllexport) extern const char chloriumDirectPagesPortIdentity[] = "CHLORIUM_DIRECT_PAGES_GD2091";
+#endif
 #ifdef CHLORIUM_CANONICAL_GPU_COPY_R73
 __declspec(dllexport) extern const char chloriumCanonicalGpuCopyIdentity[] = "CHLORIUM_CANONICAL_GPU_COPY_R73";
 #endif

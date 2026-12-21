@@ -15,6 +15,11 @@ Le paquet standard pour GD 2.2091 conserve le rendu Cocos et réutilise des
 quotients du calcul Area lorsque la routine du jeu est reconnue. Le renderer
 statique et le module de diagnostic sont séparés du paquet standard.
 
+Le [profil expérimental Direct Pages pour 2.2091](research/R4-65/DECISION.md)
+dispose de son propre dossier de compilation. Il garde le dessin Cocos, la mise
+à jour du tampon natif et la logique de jeu. Ce port reste à compiler et à
+qualifier sur GD 2.2091. Il est désactivé dans le paquet standard.
+
 Sur [Orbit à 96–100 %](docs/PASSAGES-LOURDS.md), la première passe complète
 du port situe le poste principal dans `transformAreaObjects`. Le focus n'a
 pas été confirmé. Les [mesures de diagnostic](research/R4-08/DECISION.md)
