@@ -33,3 +33,18 @@ failures/declines. The current diff has not been run in GD. The earlier short
 segment does not measure the slicing benefit at scale or prove full-level safety.
 No frame-time or FPS improvement is claimed.
 If trace capture ever reorders or backfills rows, append rejection quarantines it.
+
+## Follow-up on GD 2.2091, source only
+
+The seed now builds one index for at most 128 address/UID pairs. Both compilation
+and live drawing use it. A lookup can reject an unrelated address without reading
+the sprite UID. A matching address still requires an exact UID and a live atlas
+check before capture. The owner thread traverses the current Cocos list in order
+and fills fresh rows in bounded storage. Overflow declines the entire draw.
+
+Compilation records one slot per selected trace row and counts the rows for each
+actor. A prefix sum gives each enabled actor a disjoint range in one index array.
+Emission follows trace order, keeps adjacent command deduplication and drops all
+rows for actors invalidated at any point in the frame. The old per-actor vectors
+are gone. The earlier smoke and fixture results predate these changes. No build,
+runtime comparison or new timing was performed for this revision.
