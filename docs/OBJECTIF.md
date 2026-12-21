@@ -1,5 +1,62 @@
 # Objectif de Chlorium
 
+## Campagne prioritaire du 21 décembre 2026
+
+La cible est Windows x64, GD 2.2091 et Geode 6.0.0. La
+[liste commune](../tools/level-goals.json) définit aussi l'ordre de passage.
+
+| Priorité | Niveau auto | ID | Fenêtre | Objectif permanent |
+|---|---|---:|---|---:|
+| 1 | Defeated Circles | 127429461 | 0–100 % | 240 FPS |
+| 2 | Heliopolis | 129598490 | 0–100 % | 120 FPS |
+| 3 | Orbit | 133260800 | 96–100 % | 60 FPS |
+
+Ces noms désignent les copies demandées. Vérifier dans le rapport le nom
+téléchargé, la version et l'empreinte du contenu avant toute comparaison. Le
+champ `m_autoLevel` est une indication de classement. Le parcours repose sur
+la logique propre du niveau avec collisions natives. Aucun appui n'est injecté.
+Les résultats ne se transposent pas automatiquement au niveau classé.
+
+### Fabrication et isolation
+
+Le profil `build-local.cmd --frame-goals-2091` suivi de
+`./package-local.ps1 -Audit -FrameGoals` produit le module de mesure privé
+dans `dist-goals-2091`. Il est distinct du paquet jouable et des sondes Area.
+Le [lanceur](../tools/run-level-goals.ps1) affiche la liste sans démarrer le
+jeu par défaut. L'option `-Run` demande une exécution réelle sur la copie
+isolée. Les modes `r80`, `standard` et `native` permettent de distinguer le
+moteur expérimental, le paquet standard et le témoin sans Chlorium.
+
+Le lanceur vérifie les fichiers de la copie, les versions et Node IDs. Le
+module confirme le dossier de sauvegarde privé et le clone d'ID zéro avec
+`m_dontSave`. Il arrête la tentative au rappel de fin, avant le traitement
+des résultats du niveau. Un appui observé, un reset, un checkpoint, le mode
+pratique ou une mort empêchent de valider la traversée. Rien dans ce profil
+n'active un raccourci de gameplay pour atteindre 96 %.
+
+### Lecture d'un résultat
+
+Le plafond natif reste fixé à 240 FPS, VSync désactivée, détails et secousses
+conservés. Le compteur de test est absent de la scène. Les deux retours
+successifs de `swapBuffers` donnent l'intervalle de l'application, coût du
+banc compris. Cet intervalle ne renseigne pas sur l'instant où la dalle
+affiche l'image. Le premier intervalle qui atteint la fenêtre compte en
+entier. Il n'y a pas d'exclusion des deux premières secondes.
+
+Le [rapport](../tools/score-level-goals.py) compare chaque intervalle brut
+à `1000 / fps`, sans arrondir ce seuil. Une seule image hors budget ou une
+tranche de 1 % absente empêche de conclure à une cadence constante. Un trou
+de télémétrie, une perte de premier plan ou une interruption invalide le
+parcours. Les temps de phases peuvent se recouvrir et ne doivent pas être
+additionnés. Les soumissions R80 sont comptées dans la fenêtre elle-même.
+Le code de sortie 0 indique un objectif tenu sur cette trace, 3 un objectif
+manqué et 2 une trace refusée par le rapport.
+
+Les paquets ont été préparés sans relancer le jeu. Aucun verdict de cadence
+ni de fidélité visuelle n'est établi pour cette campagne.
+
+## Contexte historique de la version 5
+
 Exigences utilisateur, mises a jour le 21 octobre 2026 :
 
 - Optimiser Geometry Dash 2.2081 / Geode 5.11.2 sur Windows, sur tous les niveaux.
@@ -11,7 +68,7 @@ Exigences utilisateur, mises a jour le 21 octobre 2026 :
   pas une exception codee dans le moteur.
 - Le fork est independant et s'appelle Chlorium, avec attribution a Bismuth.
 
-## Cadre actuel — mandat V5 reçu le 25 octobre 2026
+## Cadre historique — mandat V5 reçu le 25 octobre 2026
 
 Travail individuel, sans sous-agents ni captures périodiques. Après le préflight,
 la mission d'ingénierie du 25 octobre autorise compilations et tests techniques
@@ -24,9 +81,9 @@ Avant jeu, installation/remplacement de DLL, sauvegardes, push, PR ou publicatio
 appliquer le consentement explicite prévu par le mandat V5. Continuer l'audit et
 la préparation hors jeu dans le worktree de recherche en attendant ces étapes.
 
-## Niveaux dans le périmètre
+## Niveaux du protocole d’octobre
 
-Liste actuelle : **133260800** (Orbit auto), **129598490** (Heliopolis auto),
+Liste d'octobre : **133260800** (Orbit auto), **129598490** (Heliopolis auto),
 **88952972** (Grief auto). Peaceful et LIMBO ont ete retires a la demande
 utilisateur. Les noms exacts proviennent du telechargement natif. Priorite :
 mini ecrans noirs uniquement en niveau ; compteur FPS visible pendant les tests. Collisions natives,

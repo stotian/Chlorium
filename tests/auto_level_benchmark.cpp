@@ -129,8 +129,13 @@ extern "C" __declspec(dllexport) const char chloriumReadbackStateIdentity[] =
     "CHLORIUM_READBACK_STATE_GUARDS_V5";
 extern "C" __declspec(dllexport) const char chloriumSceneGuardIdentity[] =
     "CHLORIUM_AUDIT_SCENE_TRANSITION_GUARD_R3";
+#ifdef CHLORIUM_FRAME_GOALS
+#include "../research/R4-80/LiveGroups.hpp"
+extern "C" __declspec(dllexport) const char chloriumFrameGoalIdentity[] = "CHLORIUM_FRAME_GOALS_2091";
+#else
 extern "C" __declspec(dllexport) const char chloriumPacingIdentity[] =
     "CHLORIUM_AUDIT_120FPS_PACING_R4";
+#endif
 extern "C" __declspec(dllexport) const char chloriumSourceLevelIdentity[] =
     "CHLORIUM_RESEARCH_SOURCE_LEVEL_ID_R45";
 bool chloriumAuditUseNative() { return std::getenv("CHLORIUM_AUDIT_NATIVE") != nullptr; }
@@ -139,6 +144,55 @@ extern "C" __declspec(dllexport) extern const char chloriumPassiveTransformTimin
     "CHLORIUM_PASSIVE_TRANSFORM_TIMER_V1";
 #endif
 namespace {
+#ifdef CHLORIUM_FRAME_GOALS
+static_assert(GEODE_COMP_GD_VERSION==22091 && sizeof(void*)==8);
+struct FrameGoal {int level, fps, from, to;};
+constexpr FrameGoal goals[]{
+#include "ChloriumFrameGoals.inc"
+};
+constexpr double targetFps=240.0; // Fixed playback ceiling, independent of each frame budget.
+FrameGoal goal{};
+int allowedLevel=0;
+Clock::time_point lastSwap{},currentSwap{};
+unsigned swapsThisFrame=0;
+std::uint64_t lastSwapFrame=0,currentSwapFrame=0;
+int goalAttempt=0;
+unsigned goalPresses=0;
+bool restarted=false;
+double previousGameTime=0;
+std::uint64_t initialSubmissions=0;
+bool residentStarted=false;
+using ResidentStats=chlorium::research::sharedmoves::Stats;
+bool readResident(HMODULE module,ResidentStats& stats) {
+    using Read=bool(*)(ResidentStats*,std::size_t);
+    auto read=reinterpret_cast<Read>(GetProcAddress(module,"ChloriumReadResidentGroupsR80"));
+    return read && read(&stats,sizeof(stats)) && stats.version==80;
+}
+bool selectAuthorizedLevel(const char* text) {
+    if(!text)return false;
+    for(auto g:goals){
+        if(std::to_string(g.level)!=text)continue;
+        if(g.fps<=0 || g.fps>targetFps || g.from<0 || g.from>=g.to || g.to!=100)return false;
+        goal=g;allowedLevel=g.level;return true;
+    }
+    return false;
+}
+bool isolatedGoalProfile(const char* expected) {
+    if(!expected || !*expected)return false;
+    wchar_t image[MAX_PATH]{},local[MAX_PATH]{};
+    const auto n=GetModuleFileNameW(nullptr,image,MAX_PATH);
+    const auto length=GetEnvironmentVariableW(L"LOCALAPPDATA",local,MAX_PATH);
+    if(!n || n>=MAX_PATH || !length || length>=MAX_PATH)return false;
+    const auto stem=fs::path(image).stem();
+    if(!stem.native().starts_with(L"Chlorium"))return false;
+    std::error_code error;
+    const auto profile=fs::path(local)/stem;
+    if(!fs::equivalent(profile,fs::u8path(expected),error) || error)return false;
+    const auto personal=fs::path(local)/"GeometryDash";
+    if(fs::exists(personal,error) && fs::equivalent(profile,personal,error))return false;
+    return !error;
+}
+#else
 constexpr double targetFps = 120.0;
 constexpr std::array authorizedLevels{133260800, 129598490, 88952972, 139648964};
 int allowedLevel = authorizedLevels[0];
@@ -151,6 +205,7 @@ bool selectAuthorizedLevel(const char* text) {
         std::find(authorizedLevels.begin(), authorizedLevels.end(), value) == authorizedLevels.end()) return false;
     allowedLevel = value; return true;
 }
+#endif
 bool ready = false, initialized = false, loading = false, running = false;
 bool downloaded = false, downloadStarted = false, completed = false;
 bool capturedThisFrame = false;
@@ -173,7 +228,11 @@ bool inTarget(PlayLayer* play) {
     if (!targeted) return true;
     if (!play) return false;
     const double percent = play->getCurrentPercent();
+#ifdef CHLORIUM_FRAME_GOALS
+    return percent >= targetFrom && percent <= targetTo;
+#else
     return percent >= targetFrom && percent < targetTo;
+#endif
 }
 double previousHarnessMs = 0;
 uint64_t frameSequence = 0;
@@ -278,7 +337,8 @@ bool canonicalCoreActive() {
             if(std::strcmp(reinterpret_cast<const char*>(continuous),"CHLORIUM_RESIDENT_CONTINUOUS_R57") || !read ||
                !read(&value,sizeof(value)) || value.version!=57 || !value.enabled || value.fatal)return false;
             continuousRendererSeen=true;continuousCommitted=value.committed;continuousAtlasCalls=value.atlasCalls;
-            optimizedArea=false;
+            // Direct Pages and R80 on 2.2091 link NativeAreaDivisions too.
+            optimizedArea=GetProcAddress(module,"chloriumDirectPagesPortIdentity")!=nullptr;
         }else{
         const auto core=GetProcAddress(module,"chloriumCanonicalIdentity");
         const auto area=GetProcAddress(module,"chloriumCanonicalAreaIdentity");
@@ -343,6 +403,24 @@ bool recordNativeSnapshotStats(float percent) {
         using Stats=chlorium::research::continuous::Stats;
         const auto read=reinterpret_cast<bool(*)(Stats*,std::size_t)>(GetProcAddress(module,"ChloriumReadContinuousStatsR57"));Stats value;
         if(read && read(&value,sizeof(value))){
+#ifdef CHLORIUM_FRAME_GOALS
+            if(GetProcAddress(module,"chloriumResidentGroupsIdentity")){
+                ResidentStats s;
+                if(!readResident(module,s) || s.submitted!=value.committed || s.submitted<initialSubmissions)return false;
+                auto event=matjson::Value::object();
+                event["event"]="resident_groups_r80";event["percent"]=percent;
+                event["pose_busy"]=s.poseBusy;event["pose_late"]=s.poseLate;event["pose_ready"]=s.poseReady;
+                event["unsubmitted_draws"]=s.unsubmittedDraws;event["submitted"]=s.submitted;
+                event["window_submitted"]=residentStarted?s.submitted-initialSubmissions:0;
+                event["failures"]=s.failures;event["rejected"]=s.rejectedDraws;
+                event["declined_positions"]=s.positionDeclines;event["native_fallbacks"]=s.nativeFallbacks;
+                event["actors"]=s.actors;event["classes"]=s.classes;event["operations"]=s.operations;
+                event["root_upload_bytes"]=s.rootUploadBytes;event["input_upload_bytes"]=s.inputUploadBytes;
+                event["input_reuse_bytes"]=s.inputReuseBytes;event["verified_bytes"]=s.verifiedBytes;
+                line(event.dump());
+                if(finishing && (!residentStarted || s.submitted==initialSubmissions || s.failures || s.rejectedDraws))return false;
+            }
+#endif
 #ifdef CHLORIUM_DIRECT_VERTEX_AUDIT_R67
             if(GetProcAddress(module,"chloriumDirectContextGuardIdentity")){
                 using Mirror=chlorium::research::directvertices::NativeAuthorityStats;Mirror mirror;
@@ -509,7 +587,12 @@ void metrics(const char* event, int segment, const std::vector<double>& cpus,
              const std::vector<double>& frames, const std::vector<double>& gpus, const std::string& details = "") {
     const auto c = distribution(cpus), f = distribution(frames), g = distribution(gpus);
     const auto slow = std::count_if(frames.begin(), frames.end(), [](double ms) { return ms > 1000.0 / 60; });
-    const auto overTarget = std::count_if(frames.begin(), frames.end(), [](double ms) { return ms > 1000.0 / targetFps; });
+#ifdef CHLORIUM_FRAME_GOALS
+    const double budgetFps=goal.fps;
+#else
+    const double budgetFps=targetFps;
+#endif
+    const auto overTarget = std::count_if(frames.begin(), frames.end(), [budgetFps](double ms) { return ms > 1000.0 / budgetFps; });
     line(fmt::format("{{\"event\":\"{}\",\"segment\":{},\"frames\":{},\"frame_samples\":{},\"gpu_samples\":{},\"fps_average\":{},"
         "\"cpu_ms_mean\":{},\"cpu_ms_p50\":{},\"cpu_ms_p95\":{},\"cpu_ms_p99\":{},\"cpu_ms_stddev\":{},\"cpu_ms_worst\":{},"
         "\"frame_ms_mean\":{},\"frame_ms_p50\":{},\"frame_ms_p95\":{},\"frame_ms_p99\":{},\"frame_ms_stddev\":{},\"frame_ms_worst\":{},"
@@ -517,7 +600,7 @@ void metrics(const char* event, int segment, const std::vector<double>& cpus,
         "\"frames_over_60fps_budget\":{},\"target_fps\":{},\"frames_over_target_budget\":{}{} }}",
         event, segment, cpus.size(), frames.size(), gpus.size(), f.average > 0 ? 1000 / f.average : 0,
         c.average, c.p50, c.p95, c.p99, c.stddev, c.worst, f.average, f.p50, f.p95, f.p99, f.stddev, f.worst,
-        g.average, g.p50, g.p95, g.p99, g.stddev, g.worst, slow, targetFps, overTarget, details));
+        g.average, g.p50, g.p95, g.p99, g.stddev, g.worst, slow, budgetFps, overTarget, details));
 }
 bool foregroundIsGame() {
     DWORD process = 0;
@@ -590,7 +673,13 @@ void flushTelemetry(bool final) {
 bool recordFrame(PlayLayer* play, Clock::time_point before, Clock::time_point after) {
     const double time = elapsed();
     const double work = std::chrono::duration<double,std::milli>(after - before).count();
+#ifdef CHLORIUM_FRAME_GOALS
+    // Measure the spacing between completed application swaps. This includes
+    // instrumentation overhead and is not a hardware scan-out timestamp.
+    const double rawInterval=std::chrono::duration<double,std::milli>(currentSwap-lastSwap).count();
+#else
     const double rawInterval = std::chrono::duration<double,std::milli>(after - lastEnd).count();
+#endif
     if (fpsCounter && rawInterval > 0) {
         counterMilliseconds += rawInterval; ++counterFrames;
         if (counterMilliseconds >= 250) {
@@ -625,7 +714,21 @@ bool recordFrame(PlayLayer* play, Clock::time_point before, Clock::time_point af
     auto exclude = [&](bool condition, const char* text) {
         if (condition) { if (!reason.empty()) reason += '|'; reason += text; }
     };
-    exclude(time < 2, "warmup"); exclude(!foreground, "unfocused"); exclude(paused, "paused");
+#ifdef CHLORIUM_FRAME_GOALS
+    exclude(swapsThisFrame!=1 || lastSwap==Clock::time_point{} || rawInterval<=0 ||
+            lastSwapFrame+1!=frameSequence || currentSwapFrame!=frameSequence,"missing_or_multiple_swaps");
+    if(!residentStarted && !chloriumAuditUseNative()){
+        const auto module=GetModuleHandleW(L"local.chlorium.dll");
+        if(module && GetProcAddress(module,"chloriumResidentGroupsIdentity")){
+            ResidentStats initial;
+            if(readResident(module,initial)){initialSubmissions=continuousCommitted;residentStarted=true;}
+            else exclude(true,"missing_resident_stats");
+        }
+    }
+#else
+    exclude(time < 2, "warmup");
+#endif
+    exclude(!foreground, "unfocused"); exclude(paused, "paused");
     exclude(dead1 || dead2, "dead"); exclude(draws == 0, "no_draw"); exclude(!frameHadContext, "no_context");
     exclude(capturedThisFrame, "capture");
 #ifdef CHLORIUM_AREA_WORK_CENSUS
@@ -650,8 +753,14 @@ bool recordFrame(PlayLayer* play, Clock::time_point before, Clock::time_point af
     exclude(true, "opacity_shadow_diagnostic");
 #endif
     const bool baseEligible = reason.empty();
+#ifdef CHLORIUM_FRAME_GOALS
+    // Both swap timestamps exist, even if the earlier one precedes the
+    // 96% line. Count the whole interval that arrives inside the window.
+    constexpr bool boundary=false;
+#else
     const bool boundary = baseEligible && !previousFrameEligible;
     exclude(boundary, "coverage_boundary");
+#endif
     const bool included = reason.empty();
     previousFrameEligible = baseEligible;
     const int segment = segmentFor(play), second = static_cast<int>(time);
@@ -790,6 +899,13 @@ void tick() {
         const auto path = std::getenv("CHLORIUM_AUDIT_OUTPUT");
         if (!path) return;
         report.open(path, std::ios::trunc); directory = fs::path(path).parent_path();
+#ifdef CHLORIUM_FRAME_GOALS
+        if(!isolatedGoalProfile(std::getenv("CHLORIUM_EXPECTED_SAVE_DIR")) ||
+           std::getenv("CHLORIUM_RESEARCH_SOURCE_LEVEL_ID") || std::getenv("CHLORIUM_EXPECTED_USER_MODS") ||
+           std::getenv("CHLORIUM_VISUAL_WATCH") || std::getenv("CHLORIUM_ATLAS_STORAGE_REGRESSION")){
+            stop(false,"Frame goals require a private, isolated full-detail run");return;
+        }
+#endif
         if (const auto expected = std::getenv("CHLORIUM_EXPECTED_SAVE_DIR")) {
             std::error_code error;
             const auto writable = CCFileUtils::sharedFileUtils()->getWritablePath();
@@ -812,6 +928,12 @@ void tick() {
             stop(false, "Conflicting selected and fetch level"); return;
         }
         if (auto seconds = std::getenv("CHLORIUM_BENCHMARK_SECONDS")) duration = std::clamp(std::atof(seconds), 30.0, 900.0);
+#ifdef CHLORIUM_FRAME_GOALS
+        targetFrom=goal.from;targetTo=goal.to;
+        disableCameraShake=false;
+        line(fmt::format("{{\"event\":\"frame_goal\",\"level\":{},\"fps\":{},\"from\":{},\"to\":{},\"cap_fps\":{},\"metric\":\"swap_return\"}}",
+            goal.level,goal.fps,goal.from,goal.to,targetFps));
+#else
         auto parsePercent = [](const char* name, double& value) {
             const auto text = std::getenv(name);
             if (!text) return true;
@@ -822,6 +944,7 @@ void tick() {
             targetFrom < 0 || targetTo > 100 || targetFrom >= targetTo) {
             stop(false, "Invalid targeted percentage range"); return;
         }
+#endif
         targeted = targetFrom > 0 || targetTo < 100;
         line(fmt::format("{{\"event\":\"target_window\",\"enabled\":{},\"from\":{},\"to\":{},\"native_gameplay_before_window\":true}}",
             targeted, targetFrom, targetTo));
@@ -836,6 +959,13 @@ void tick() {
             variantChecked = true;
             matjson::Value modInventory = matjson::Value::array();
             for (auto mod : Loader::get()->getAllMods()) {
+#ifdef CHLORIUM_FRAME_GOALS
+                const auto& id=mod->getID();
+                if(mod->isLoaded() && id!="geode.loader" && id!="geode.node-ids" &&
+                   id!="local.chlorium" && id!="local.chlorium.audit"){
+                    stop(false,"Unexpected loaded mod in isolated frame campaign");return;
+                }
+#endif
                 matjson::Value item = matjson::Value::object();
                 item["id"] = mod->getID(); item["version"] = fmt::format("{}", mod->getVersion());
                 item["loaded"] = mod->isLoaded();
@@ -965,7 +1095,7 @@ void tick() {
         const auto swap = reinterpret_cast<SwapInterval>(resolveWgl("wglSwapIntervalEXT"));
         const auto getSwap = reinterpret_cast<GetSwapInterval>(resolveWgl("wglGetSwapIntervalEXT"));
         if (!wglGetCurrentContext() || !swap || !getSwap || !swap(0) || getSwap() != 0) {
-            stop(false, "Cannot verify disabled VSync for the isolated 120 FPS campaign"); return;
+            stop(false, "Cannot verify disabled VSync for the isolated campaign"); return;
         }
         auto settings = GameManager::get();
         settings->m_customFPSTarget = static_cast<float>(targetFps);
@@ -975,7 +1105,7 @@ void tick() {
         const bool pacingVerified = std::isfinite(interval) && std::abs(interval - 1.0 / targetFps) < 1e-6;
         line(fmt::format("{{\"event\":\"frame_pacing\",\"target_fps\":{},\"interval_seconds\":{},\"swap_interval\":{},\"verified\":{}}}",
             targetFps, interval, getSwap(), pacingVerified));
-        if (!pacingVerified) { stop(false, "Native 120 FPS limiter was not applied"); return; }
+        if (!pacingVerified) { stop(false, "Requested native FPS limiter was not applied"); return; }
         auto level = GJGameLevel::create();
         level->copyLevelInfo(sourceLevel);
         // Preserve gameplay compatibility switches as well as level data.
@@ -1044,6 +1174,7 @@ void tick() {
         // Observe the final scene, after the level's shader/post-effect pass.
         auto begin = new BeginNode; begin->init(); begin->autorelease(); scene->addChild(begin, INT_MIN, 0x43484c42);
         auto end = new EndNode; end->init(); end->autorelease(); scene->addChild(end, INT_MAX);
+#ifndef CHLORIUM_FRAME_GOALS
         fpsCounter = CCLabelBMFont::create("FPS: --", "bigFont.fnt");
         fpsCounter->setScale(.35f); fpsCounter->setAnchorPoint({1,0});
         fpsCounter->setPosition({CCDirector::get()->getWinSize().width - 8, 8});
@@ -1087,7 +1218,14 @@ void tick() {
         }
         line(fmt::format("{{\"event\":\"test_overlay\",\"label\":\"{}\",\"fps\":true}}",
             label));
+#endif
         initialGameTime = play->m_gameState.m_totalTime;
+#ifdef CHLORIUM_FRAME_GOALS
+        goalAttempt=play->m_attempts;
+        previousGameTime=initialGameTime;
+        line(fmt::format("{{\"event\":\"goal_start\",\"attempt\":{},\"game_time\":{},\"percent\":{}}}",
+            goalAttempt,previousGameTime,play->getCurrentPercent()));
+#endif
         started = Clock::now(); lastEnd = started;
         timingStarted = true; nextControlCheck = started;
         maximumAtlasRangeEnd = maximumAtlasQuads = 0; atlasIndexOverflowDraws = 0;
@@ -1103,6 +1241,14 @@ void tick() {
     }
     // Do not call drawScene manually: Cocos may advance the scheduler there.
     // The engine owns both simulation timing and presentation in this test.
+#ifdef CHLORIUM_FRAME_GOALS
+    const auto now=play->m_gameState.m_totalTime;
+    if(restarted || goalPresses || play->m_attempts!=goalAttempt || play->m_isPracticeMode ||
+       play->m_isPaused || !std::isfinite(now) || now<previousGameTime){
+        finish(false,"Interrupted auto traversal, practice mode or button input");return;
+    }
+    previousGameTime=now;
+#endif
     if (inTarget(play)) glFlush();
     if (play->m_player1->m_isDead || playerTwoDead(play)) {
         if (!deathRecorded) {
@@ -1191,6 +1337,12 @@ void tick() {
             time, play->m_gameState.m_totalTime, play->getCurrentPercent(), play->m_player1->getPositionX(), play->m_player1->getPositionY(),
             gpuActive, cpuOptimizations));
     }
+#ifdef CHLORIUM_FRAME_GOALS
+    if(completed){
+        targetCompleted=targeted && targetEntered;
+        finish(true,"Isolated auto level reached the finish callback");
+    }else if(time>=duration)finish(false,"Time limit reached before the finish callback");
+#else
     if (targeted && targetEntered && play->getCurrentPercent() >= targetTo &&
         !play->m_player1->m_isDead && !playerTwoDead(play)) {
         targetCompleted = true;
@@ -1198,6 +1350,7 @@ void tick() {
     }
     else if (completed || play->m_hasCompletedLevel) finish(true, "Auto level reached its normal completion");
     else if (time >= duration) finish(false, "Time limit reached before normal level completion");
+#endif
 }
 }
 class $modify(AutoBenchmarkMenu, MenuLayer) {
@@ -1218,6 +1371,15 @@ class $modify(AutoBenchmarkPresentation, CCEGLView) {
             capturedThisFrame = capturedThisFrame || frameWatch.captureCount() != capturesBefore;
         }
         CCEGLView::swapBuffers();
+#ifdef CHLORIUM_FRAME_GOALS
+        if(running){
+            lastSwap=currentSwap;
+            currentSwap=Clock::now();
+            lastSwapFrame=currentSwapFrame;
+            currentSwapFrame=frameSequence;
+            ++swapsThisFrame;
+        }
+#endif
     }
 };
 #ifndef CHLORIUM_MEASUREMENT_ONLY
@@ -1248,6 +1410,12 @@ class $modify(AutoBenchmarkSceneProfiler, CCDirector) {
 // Measurement only: preserve arguments, return values and every native call.
 // These coarse stages identify expensive updates without per-object hooks.
 class $modify(AutoBenchmarkUpdateProfiler, GJBaseGameLayer) {
+#ifdef CHLORIUM_FRAME_GOALS
+    void handleButton(bool down,int button,bool playerOne){
+        if(down && running && setupFinished && this==static_cast<GJBaseGameLayer*>(PlayLayer::get()))++goalPresses;
+        GJBaseGameLayer::handleButton(down,button,playerOne);
+    }
+#endif
 #ifndef CHLORIUM_EXPERIMENTAL_STATIC_RENDERER
     void update(float dt) {
         auto timer = BProfiler::start("GJBaseGameLayer::update");
@@ -1297,6 +1465,9 @@ class $modify(AutoBenchmarkDirector, CCDisplayLinkDirector) {
         const auto before = Clock::now(); draws = 0; capturedThisFrame = false; verifiedThisFrame = false;
         mathVerifiedThisFrame = false;
         frameHadContext = false; issuedQuery = -1; ++frameSequence;
+#ifdef CHLORIUM_FRAME_GOALS
+        swapsThisFrame=0;
+#endif
 #ifdef CHLORIUM_AREA_WORK_CENSUS
         beginAreaCensusFrame(frameSequence);
 #endif
@@ -1330,6 +1501,16 @@ class $modify(AutoBenchmarkDirector, CCDisplayLinkDirector) {
     }
 };
 class $modify(AutoBenchmarkPlay, PlayLayer) {
+#ifdef CHLORIUM_FRAME_GOALS
+    void resetLevel(){
+        if(running && timingStarted && this==PlayLayer::get())restarted=true;
+        PlayLayer::resetLevel();
+    }
+    void loadFromCheckpoint(CheckpointObject* checkpoint){
+        if(running && timingStarted && this==PlayLayer::get())restarted=true;
+        PlayLayer::loadFromCheckpoint(checkpoint);
+    }
+#endif
 #ifndef CHLORIUM_EXPERIMENTAL_STATIC_RENDERER
     void updateVisibility(float dt) {
         auto timer = BProfiler::start("PlayLayer::updateVisibility");
@@ -1358,6 +1539,18 @@ class $modify(AutoBenchmarkPlay, PlayLayer) {
 #endif
     }
     void levelComplete() {
+#ifdef CHLORIUM_FRAME_GOALS
+        // The isolated unsaved copy stops at the finish callback. Do not enter
+        // the game's result, reward or progress handling for this traversal.
+        if(running && this==PlayLayer::get() && m_level && m_level->m_levelID.value()==0 && m_level->m_dontSave){
+            if(!completed)line(fmt::format("{{\"event\":\"goal_finish\",\"isolated\":true,\"level\":{},\"attempt\":{},"
+                "\"practice\":{},\"presses\":{},\"restarted\":{}}}",
+                allowedLevel,m_attempts,m_isPracticeMode,goalPresses,restarted));
+            completed=true;
+            return;
+        }
+        if(running){stop(false,"Unexpected level identity at goal finish");return;}
+#endif
         PlayLayer::levelComplete();
         if (running) completed = true;
     }

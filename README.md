@@ -7,9 +7,19 @@
 
 Chlorium est un fork indépendant de [Bismuth, créé par IliasHDZ](https://github.com/iliasHDZ/Bismuth).
 L'objectif est un rendu plus rapide avec tous les effets et le gameplay conservés,
-en visant 120 FPS stables. Aucun code Sodium n'est intégré.
+avec des objectifs de stabilité propres à chaque niveau. Aucun code Sodium n'est intégré.
 
 ## État actuel
+
+| Priorité | Parcours auto | Fenêtre | Cible | Budget par image |
+|---|---|---|---:|---:|
+| 1 | Defeated Circles · 127429461 | 0–100 % | 240 FPS | 4,17 ms |
+| 2 | Heliopolis · 129598490 | 0–100 % | 120 FPS | 8,33 ms |
+| 3 | Orbit · 133260800 | 96–100 % | 60 FPS | 16,67 ms |
+
+Ce sont des objectifs. Le [protocole de mesure](docs/OBJECTIF.md) conserve
+chaque intervalle de présentation et refuse un parcours incomplet. Les
+résultats d'une copie auto ne suffisent pas à qualifier la version jouable.
 
 Le paquet standard pour GD 2.2091 conserve le rendu Cocos et réutilise des
 quotients du calcul Area lorsque la routine du jeu est reconnue. Le renderer
@@ -154,8 +164,8 @@ R78 reste expérimental. [Détails et limites R78](research/R4-78/DECISION.md).
 [Journal des expériences](docs/EXPERIMENTS-V5.md) · [Versions](docs/VERSIONS.md) ·
 [Référence Bismuth](docs/BISMUTH-REFERENCE-20261025.md).
 
-Niveaux autorisés pour les mesures : Orbit auto 133260800, Grief auto 88952972,
-Heliopolis auto 129598490 et Society auto 139648964. Deux morts maximum par passage.
+La [campagne courante](tools/level-goals.json) est indépendante des anciens
+profils de Grief et Society. Un décès invalide la mesure.
 
 ## Licence et attribution
 

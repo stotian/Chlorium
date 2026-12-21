@@ -1,4 +1,5 @@
-param([string]$OutputDirectory = 'dist', [switch]$Audit, [switch]$Experimental, [switch]$DirectPages, [switch]$ResidentGroups)
+param([string]$OutputDirectory = 'dist', [switch]$Audit, [switch]$Experimental, [switch]$DirectPages, [switch]$ResidentGroups,
+      [switch]$FrameGoals, [string]$GoalBuildDirectory)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = $PSScriptRoot
@@ -9,9 +10,16 @@ if ($ResidentGroups) {
 if ($DirectPages -and (!$Experimental -or $Audit)) { throw 'Direct pages require -Experimental without -Audit' }
 if ($DirectPages -and !$ResidentGroups -and !$PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = 'dist-direct-2091' }
 $buildRoot = if ($ResidentGroups) { Join-Path $root 'build-resident-2091' } elseif ($DirectPages) { Join-Path $root 'build-direct-2091' } else { Join-Path $root 'build' }
+if ($FrameGoals) {
+    if (!$Audit -or $Experimental -or $DirectPages) { throw 'Frame goals require a separate -Audit package' }
+    if (!$PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = 'dist-goals-2091' }
+    $buildRoot = if ($GoalBuildDirectory) { [IO.Path]::GetFullPath($GoalBuildDirectory) } else { Join-Path $root 'build-goals-2091' }
+}
 $cachePath = Join-Path $buildRoot 'CMakeCache.txt'
 if (!(Test-Path -LiteralPath $cachePath)) { throw 'Configure and compile before packaging' }
 $cacheText = Get-Content -LiteralPath $cachePath -Raw
+$goalBuild = $cacheText -match '(?m)^CHLORIUM_FRAME_GOALS:BOOL=ON\r?$'
+if ([bool]$FrameGoals -ne $goalBuild) { throw 'Frame goal build and package selection differ' }
 $directBuild = $cacheText -match '(?m)^CHLORIUM_EXPERIMENTAL_DIRECT_PAGES:BOOL=ON\r?$'
 if ([bool]$DirectPages -ne $directBuild) { throw 'Direct page build and package selection differ' }
 $residentBuild = $cacheText -match '(?m)^CHLORIUM_EXPERIMENTAL_RESIDENT_GROUPS:BOOL=ON\r?$'
@@ -84,6 +92,7 @@ if ($manifest.version -notmatch '^v?[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|prer
 }
 if (!(Test-Path $dll)) { throw 'Compile first with build-local.cmd' }
 $binaryText = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll))
+if ($goalBuild -ne $binaryText.Contains('CHLORIUM_FRAME_GOALS_2091')) { throw 'Frame goal harness identity mismatch' }
 $identity = if ($Audit) { 'CHLORIUM_RUNTIME_AUDIT_BINARY_V1' } else { 'CHLORIUM_NORMAL_BINARY_V1' }
 if (!$binaryText.Contains($identity)) {
     throw 'The DLL build identity does not match this package: a fresh build is required'
