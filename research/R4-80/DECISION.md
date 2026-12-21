@@ -65,3 +65,33 @@ ne transfère que les enregistrements modifiés, avec fusion des intervalles
 proches. Au-delà de 16 plages, il remplace tout le flux. Après rétrécissement,
 la partie abandonnée redevient inconnue. La vérification complète du tampon de
 dessin reste nécessaire, même si les trois flux semblent inchangés.
+
+## Intégration GD 2.2091
+
+Le profil se construit avec `build-local.cmd --resident-groups-2091` puis
+`./package-local.ps1 -Experimental -ResidentGroups`. Les répertoires sont
+`build-resident-2091` et `dist-resident-2091`. Les deux shaders font partie du
+paquet. Ce profil reprend le même identifiant Geode que le paquet standard.
+Il faut le réserver à une copie isolée du jeu, sans autre Chlorium.
+
+Le hook de `moveObjects` lit les positions initiales des décorations et les
+listes de membres. Il laisse le jeu effectuer tous les mouvements, les mises
+à jour des sections et les collisions. Le moteur ne réutilise aucun pointeur
+de sprite sauvegardé pour lire la scène. Les changements de niveau, resets,
+checkpoints et appels imbriqués invalident le travail en cours.
+
+Seuls les dessins complets d'un atlas standard modifié sont candidats. Le
+moteur relit les descendants du lot courant. Une position différente de celle
+de GD, par exemple après un autre effet, conserve le quad natif. Les marqueurs
+de contrôle du shader sont écrits dans un tampon privé. Le contenu entier
+doit être identique aux quads natifs avant copie vers le tampon Cocos. Le
+moteur contrôle aussi le résultat de la copie, l'identité de l'atlas et les
+octets de référence. Un refus rend la main au dessin natif. Une modification
+pendant le dessin redemande une mise à jour au prochain passage.
+
+`ChloriumReadResidentGroupsR80` expose sur le thread propriétaire les compteurs
+du profil, dont les classes, les envois, les positions écartées et les atlas
+soumis. Un atlas vérifié et un dessin terminé sont deux événements distincts.
+Les relectures synchrones et le maintien de la simulation native sont des coûts
+réels. Ni le nombre d'opérations représentées ni celui des octets réutilisés
+ne mesure du temps économisé.

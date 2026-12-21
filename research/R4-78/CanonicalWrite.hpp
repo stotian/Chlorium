@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <utility>
 namespace chlorium::research::canonicaldraw {
 using State=mixedprogram::State;using Row=rootgeometry::Row;using Quad=snapshot::NativeQuadState;
 inline GLuint compile(const std::filesystem::path& file){
@@ -35,6 +36,8 @@ class CanonicalWrite {
 #ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
     static constexpr std::size_t maxSources = maxQuads;
     sharedmoves::RetainedInputs inputs_;
+    GLuint candidate_=0;
+    std::size_t candidateBytes_=0,verifiedSize_=0;
 #else
     static constexpr std::size_t maxSources = 128;
 #endif
@@ -74,7 +77,31 @@ public:
     std::uint64_t committed=0,quads=0,verifiedBytes=0,failures=0,declines=0;
 #ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
     const auto& inputStats() const noexcept { return inputs_; }
-    void invalidateInputs() noexcept { inputs_.invalidate(); }
+    void invalidateInputs() noexcept { inputs_.invalidate();verifiedSize_=0; }
+    bool currentContext() const noexcept { return context_ && context_->isCurrent(); }
+    // R80 never writes markers into an atlas visible to a nested Cocos draw.
+    // The caller rechecks its scene and atlas after private verification.
+    bool publish(GLuint canonical,std::span<const Quad> native) noexcept {
+        HostState preserve;
+        const auto verified=std::exchange(verifiedSize_,0);
+        const auto source=std::as_bytes(native);
+        if(!verified || source.size()!=verified || !currentContext() || !canonical ||
+           canonical==candidate_ || std::memcmp(image_.get(),source.data(),verified))return false;
+        try {
+            ComputeLease lease(context_);
+            if(!glIsBuffer(canonical) || !glIsBuffer(candidate_) || !glCopyBufferSubData)return false;
+            GLint mapped=-1,immutable=-1;GLint64 bytes=-1;
+            glBindBuffer(GL_ARRAY_BUFFER,canonical);
+            glGetBufferParameteriv(GL_ARRAY_BUFFER,GL_BUFFER_MAPPED,&mapped);
+            glGetBufferParameteriv(GL_ARRAY_BUFFER,0x821f,&immutable);
+            glGetBufferParameteri64v(GL_ARRAY_BUFFER,GL_BUFFER_SIZE,&bytes);
+            if(mapped || immutable || bytes<0 || std::uint64_t(bytes)<verified)return false;
+            // Both the generic SSBO and array bindings are restored by the lease.
+            glBindBuffer(storage,candidate_);
+            glCopyBufferSubData(storage,GL_ARRAY_BUFFER,0,0,verified);
+            return readMatches(source,0,false);
+        } catch(...) {return false;}
+    }
 #endif
 #ifdef CHLORIUM_PRIVATE_CANONICAL_DRAW_CHECKS
     bool denyDispatch=false;
@@ -86,11 +113,18 @@ public:
         try{program_=compile(shader);count_=glGetUniformLocation(program_,"objectCount");check(count_>=0,"canonical shader interface");glGenBuffers(3,buffers_);check(buffers_[0] && buffers_[1] && buffers_[2],"canonical input buffers");}
         catch(...){if(context_->isCurrent()){glDeleteBuffers(3,buffers_);if(program_)glDeleteProgram(program_);}throw;}
     }
-    ~CanonicalWrite(){HostState preserve;if(context_ && context_->isCurrent()){glDeleteBuffers(3,buffers_);if(program_)glDeleteProgram(program_);}}
+    ~CanonicalWrite(){HostState preserve;if(context_ && context_->isCurrent()){
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+        if(candidate_)glDeleteBuffers(1,&candidate_);
+#endif
+        glDeleteBuffers(3,buffers_);if(program_)glDeleteProgram(program_);}}
     // Diagnostic only: poison/verify before the caller forwards the native draw exactly once.
     // On false, the caller must leave dirty=true and execute the complete native upload/draw.
     bool prepare(GLuint canonical,GLuint residentState,std::span<const Quad> native,std::span<const State> states,std::span<const Row* const> rows,std::span<const unsigned> poseSlots)noexcept{
         HostState preserve;try{
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+            verifiedSize_=0;
+#endif
             if(!context_ || !context_->isCurrent() || !canonical || !residentState || native.empty() || native.size()>maxQuads || states.empty() || states.size()>maxSources || rows.empty() || rows.size()>maxSources || rows.size()!=poseSlots.size()){++declines;return false;}
             std::bitset<maxQuads> targets;
             unsigned count=0;
@@ -127,16 +161,34 @@ public:
             const auto source=std::as_bytes(native);
             std::memcpy(image_.get(),source.data(),source.size());
             toggleMarkers(count);
-            glBindBuffer(GL_ARRAY_BUFFER,canonical);
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+            if(!candidate_)glGenBuffers(1,&candidate_);
+            check(candidate_ && candidate_!=canonical,"R80 private output");
+            const auto output=candidate_;
+            glBindBuffer(GL_ARRAY_BUFFER,output);
+            if(candidateBytes_<source.size()){
+                glBufferData(GL_ARRAY_BUFFER,source.size(),nullptr,GL_DYNAMIC_DRAW);
+                GLint64 allocated=-1;
+                glGetBufferParameteri64v(GL_ARRAY_BUFFER,GL_BUFFER_SIZE,&allocated);
+                check(allocated==GLint64(source.size()),"R80 private output storage");
+                candidateBytes_=source.size();
+            }
+#else
+            const auto output=canonical;
+            glBindBuffer(GL_ARRAY_BUFFER,output);
+#endif
             glBufferSubData(GL_ARRAY_BUFFER,0,source.size(),image_.get());
             if(!readMatches(source,count,true)){++failures;return false;}
-            glUseProgram(program_);glBindBufferBase(storage,0,residentState);glBindBufferBase(storage,3,canonical);glUniform1ui(count_,count);glMemoryBarrier(0x2000);
+            glUseProgram(program_);glBindBufferBase(storage,0,residentState);glBindBufferBase(storage,3,output);glUniform1ui(count_,count);glMemoryBarrier(0x2000);
 #ifdef CHLORIUM_PRIVATE_CANONICAL_DRAW_CHECKS
             if(!denyDispatch)
 #endif
             dispatch_((count+63)/64,1,1);
             glMemoryBarrier(0x2001|GL_BUFFER_UPDATE_BARRIER_BIT);
             if(!readMatches(source,count,false)){++failures;return false;}
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+            verifiedSize_=source.size();
+#endif
             ++committed;quads+=count;verifiedBytes+=native.size_bytes();return true;
         }catch(...){++failures;return false;}
     }

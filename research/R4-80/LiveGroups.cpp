@@ -1,0 +1,283 @@
+#ifndef CHLORIUM_RESIDENT_GROUPS_GD2091
+#error R80 is a separate, opt-in GD 2.2091 renderer
+#endif
+#include <Geode/Geode.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/modify/PlayLayer.hpp>
+#include <Geode/cocos/platform/win32/CCGL.h>
+#include "MovementFrame.hpp"
+#include "ResidentPositions.hpp"
+#include "../R4-75/GameGeometry.hpp"
+#include <atomic>
+#include <exception>
+#include <memory>
+
+using namespace geode::prelude;
+static_assert(GEODE_COMP_GD_VERSION==22091 && sizeof(void*)==8);
+static_assert(sizeof(GameObject::m_positionX)==8 && sizeof(GameObject::m_positionY)==8);
+extern "C" __declspec(dllexport) const char chloriumResidentGroupsIdentity[]="CHLORIUM_RESIDENT_GROUPS_GD2091";
+
+namespace chlorium::research::sharedmoves {
+namespace {
+using canonicaldraw::HostState;
+std::atomic<DWORD> ownerThread{0};
+std::atomic<std::uint64_t> sceneRevision{1};
+thread_local unsigned atlasDepth=0;
+Stats stats;
+
+struct Session {
+    bool inside=false, active=false, moving=false, preparing=false, advanced=false, failed=false;
+    bool deferredInvalidation=false;
+    std::uintptr_t owner=0;
+    unsigned uid=0;
+    std::uint64_t revision=0;
+    MovementFrame movement;
+    std::unique_ptr<ResidentPositions> positions;
+    std::unique_ptr<canonicaldraw::CanonicalWrite> writer;
+    std::vector<rootgeometry::Row> rows;
+    std::vector<const rootgeometry::Row*> pointers;
+    std::vector<unsigned> slots;
+    std::vector<snapshot::NativeQuadState> native;
+    struct AtlasIdentity {
+        std::uintptr_t source,texture;
+        unsigned id,batchId,buffer,total,capacity;
+        bool operator==(const AtlasIdentity&) const = default;
+    } drawing{};
+
+    static AtlasIdentity identity(CCTextureAtlas* atlas,CCSpriteBatchNode* batch) noexcept {
+        return {reinterpret_cast<std::uintptr_t>(atlas->m_pQuads),reinterpret_cast<std::uintptr_t>(atlas->m_pTexture),
+                atlas->m_uID,batch->m_uID,atlas->m_pBuffersVBO[0],atlas->m_uTotalQuads,atlas->m_uCapacity};
+    }
+    bool unchanged(CCTextureAtlas* atlas,CCSpriteBatchNode* batch) const noexcept {
+        return active && atlas && batch && current() && batch->m_pobTextureAtlas==atlas && identity(atlas,batch)==drawing &&
+            !std::memcmp(atlas->m_pQuads,native.data(),native.size()*sizeof(native[0]));
+    }
+
+    void invalidate() noexcept {
+        if(preparing){deferredInvalidation=true;return;}
+        deferredInvalidation=false;
+        if(positions) positions->invalidate();
+        if(writer) writer->invalidateInputs();
+    }
+    void refuse() noexcept {
+        if(active) ++stats.refusedFrames;
+        active=false;
+        invalidate();
+    }
+    bool current() const noexcept {
+        const auto play=PlayLayer::get();
+        return play && reinterpret_cast<std::uintptr_t>(play)==owner && play->m_uID==uid &&
+            revision==sceneRevision.load(std::memory_order_acquire);
+    }
+    void begin(bool permitted) {
+        active=advanced=false;
+        auto* play=PlayLayer::get();
+        if(!permitted || !play || !Mod::get()->getSettingValue<bool>("enabled")){
+            invalidate();owner=0;return;
+        }
+        if(!current()) {
+            invalidate();
+            ++stats.invalidations;
+            owner=reinterpret_cast<std::uintptr_t>(play);
+            uid=play->m_uID;
+            revision=sceneRevision.load(std::memory_order_acquire);
+            failed=false;
+        }
+        if(writer && wglGetCurrentContext() && !writer->currentContext()) {
+            positions.reset();writer.reset();failed=false;
+            ++stats.invalidations;
+        }
+        if(failed)return;
+        movement.begin();
+        ++stats.frames;
+        active=true;
+    }
+    void advance() {
+        const auto& program=movement.compile();
+        if(!positions || !writer) {
+            const auto path=std::filesystem::path(Mod::get()->getResourcesDir().native());
+            canonicaldraw::check(!path.empty(),"R80 shader directory");
+            // Construct both successfully before publishing either owner.
+            auto next=std::make_unique<ResidentPositions>(path/"r80-advance.comp");
+            auto output=std::make_unique<canonicaldraw::CanonicalWrite>(path/"r80-canonical.comp");
+            positions=std::move(next);writer=std::move(output);
+        }
+        positions->advance(movement.keys(),movement.seeds(),program,movement.reused());
+        advanced=true;
+        ++stats.advances;
+        stats.actors+=movement.keys().size();
+        stats.classes+=program.ranges.size();
+        stats.indices+=program.indices.size();
+        stats.operations+=movement.operations();
+        stats.seedWrites=positions->seedWrites;
+        stats.retainedSeeds=positions->retainedSeeds;
+        stats.retainedPlans=positions->retainedPlans;
+        stats.dispatches=positions->dispatches;
+        stats.rootUploadBytes=positions->uploadBytes;
+    }
+    Draw draw(CCTextureAtlas* atlas,CCSpriteBatchNode* batch) {
+        if(!movement.affects(atlas))return Draw::inactive;
+        drawing=identity(atlas,batch);
+        if(!drawing.source || !drawing.buffer || !drawing.total || drawing.total>actorLimit ||
+           drawing.total>drawing.capacity || batch->m_pobTextureAtlas!=atlas)return Draw::native;
+        auto* descendants=batch->getDescendants();
+        if(!descendants || !descendants->data || !descendants->data->arr ||
+           descendants->data->num>descendants->data->max || descendants->data->num>membershipLimit)
+            return Draw::inactive;
+        rows.clear();pointers.clear();slots.clear();
+        for(unsigned i=0;i<descendants->data->num;++i) {
+            auto* sprite=static_cast<CCSprite*>(descendants->data->arr[i]);
+            if(!sprite) continue;
+            const auto slot=movement.find(sprite);
+            if(slot==actorLimit || sprite->m_pobBatchNode!=batch || sprite->m_pobTextureAtlas!=atlas) continue;
+            auto* object=static_cast<GameObject*>(sprite);
+            if(object->m_objectType!=GameObjectType::Decoration) continue;
+            if(rows.size()>=actorLimit){refuse();return Draw::native;}
+            mixedprogram::State observed{};
+            observed.position[0]=object->m_positionX;
+            observed.position[1]=object->m_positionY;
+            auto captured=rootgeometry::capture(object,observed,unsigned(stats.frames),0);
+            if(!captured.supported || !captured.row.source.quadMatches) continue;
+            rows.push_back(captured.row);
+            slots.push_back(slot);
+        }
+        if(rows.empty() || !active)return Draw::inactive;
+        // No live descendant or mutable Cocos array crosses a GL operation.
+        native.resize(drawing.total);
+        std::memcpy(native.data(),atlas->m_pQuads,native.size()*sizeof(native[0]));
+        if(!advanced)advance();
+        if(!unchanged(atlas,batch)){refuse();return Draw::native;}
+        const auto poses=positions->poses();
+        pointers.reserve(rows.size());
+        for(std::size_t i=0;i<rows.size();++i){
+            const auto slot=slots[i];
+            // A different writer (e.g. Area or Follow) keeps its native quad.
+            if(slot>=poses.size() || std::memcmp(rows[i].root.position,poses[slot].position,16)){
+                ++stats.positionDeclines;continue;
+            }
+            slots[pointers.size()]=slot;
+            pointers.push_back(&rows[i]);
+        }
+        slots.resize(pointers.size());
+        if(pointers.empty())return Draw::inactive;
+        const auto errors=writer->failures;
+        const auto ok=writer->prepare(drawing.buffer,positions->buffer(),native,poses,pointers,slots);
+        stats.inputUploadBytes=writer->inputStats().uploadedBytes;
+        stats.inputReuseBytes=writer->inputStats().reusedBytes;
+        stats.verifiedQuads=writer->quads;
+        stats.verifiedBytes=writer->verifiedBytes;
+        if(!ok || !unchanged(atlas,batch)) {
+            if(errors!=writer->failures) {++stats.failures;failed=true;refuse();}
+            else if(ok || !current())refuse();
+            writer->invalidateInputs();
+            return Draw::native;
+        }
+        if(!writer->publish(drawing.buffer,native) || !unchanged(atlas,batch)) {
+            ++stats.failures;refuse();return Draw::native;
+        }
+        return Draw::verified;
+    }
+} session;
+
+struct MovementScope {
+    bool entered=false;
+    MovementScope(GJBaseGameLayer* layer,CCArray* objects,double dx,double dy) noexcept {
+        HostState preserve;
+        if(ownerThread.load(std::memory_order_acquire)!=GetCurrentThreadId()){
+            sceneRevision.fetch_add(1,std::memory_order_release);return;
+        }
+        if(!session.active || layer!=static_cast<GJBaseGameLayer*>(PlayLayer::get()))return;
+        if(!session.current() || session.moving || session.preparing || session.advanced) {
+            session.refuse();return;
+        }
+        entered=session.moving=true;
+        try { session.movement.observe(objects,dx,dy,stats); }
+        catch(...) {session.refuse();}
+    }
+    ~MovementScope(){
+        if(!entered)return;
+        session.moving=false;
+        if(std::uncaught_exceptions())session.refuse();
+    }
+};
+}
+
+FrameScope::FrameScope(bool onOwner,bool permitted) noexcept {
+    if(!onOwner)return;
+    HostState preserve;
+    ownerThread.store(GetCurrentThreadId(),std::memory_order_release);
+    if(session.inside){session.refuse();return;}
+    outer_=session.inside=true;
+    try {session.begin(permitted);}
+    catch(...) {session.refuse();}
+}
+FrameScope::~FrameScope(){
+    if(!outer_)return;
+    if(std::uncaught_exceptions())session.refuse();
+    session.active=session.inside=false;
+}
+AtlasScope::AtlasScope() noexcept : nested(atlasDepth++!=0) {
+    if(nested)sceneRevision.fetch_add(1,std::memory_order_release);
+}
+AtlasScope::~AtlasScope(){--atlasDepth;}
+
+Draw prepare(CCTextureAtlas* atlas,CCSpriteBatchNode* batch) noexcept {
+    HostState preserve;
+    if(ownerThread.load(std::memory_order_acquire)!=GetCurrentThreadId() || !session.active)
+        return Draw::inactive;
+    if(session.moving || session.preparing || !session.current()){
+        session.refuse();return Draw::native;
+    }
+    session.preparing=true;
+    struct Clear { ~Clear(){
+        session.preparing=false;
+        if(session.deferredInvalidation)session.invalidate();
+    } } clear;
+    try {
+        const auto result=session.draw(atlas,batch);
+        if(result==Draw::native)++stats.nativeFallbacks;
+        return result;
+    }
+    catch(const std::length_error&) { session.refuse();++stats.nativeFallbacks;return Draw::native; }
+    catch(const std::invalid_argument&) { session.refuse();++stats.nativeFallbacks;return Draw::native; }
+    catch(const std::exception& e) {
+        session.failed=true;session.refuse();++stats.failures;
+        try {log::warn("Chlorium R80 native fallback ({})",e.what());} catch(...) {}
+    } catch(...) {
+        session.failed=true;session.refuse();++stats.failures;
+    }
+    ++stats.nativeFallbacks;
+    return Draw::native;
+}
+bool submitted(CCTextureAtlas* atlas,CCSpriteBatchNode* batch) noexcept {
+    HostState preserve;
+    if(!session.unchanged(atlas,batch) || atlas->m_bDirty || !session.writer->currentContext()){
+        ++stats.rejectedDraws;session.refuse();return false;
+    }
+    ++stats.submitted;
+    return true;
+}
+}
+
+class $modify(ChloriumSharedMoveCapture,GJBaseGameLayer) {
+    void moveObjects(CCArray* objects,double dx,double dy,bool lockPlayerY) {
+        chlorium::research::sharedmoves::MovementScope scope(this,objects,dx,dy);
+        GJBaseGameLayer::moveObjects(objects,dx,dy,lockPlayerY);
+    }
+};
+class $modify(ChloriumSharedMoveLifetime,PlayLayer) {
+    void resetLevel(){
+        chlorium::research::sharedmoves::sceneRevision.fetch_add(1,std::memory_order_release);
+        PlayLayer::resetLevel();
+    }
+    void loadFromCheckpoint(CheckpointObject* checkpoint){
+        chlorium::research::sharedmoves::sceneRevision.fetch_add(1,std::memory_order_release);
+        PlayLayer::loadFromCheckpoint(checkpoint);
+    }
+};
+extern "C" __declspec(dllexport) bool ChloriumReadResidentGroupsR80(
+    chlorium::research::sharedmoves::Stats* out,std::size_t size) {
+    using namespace chlorium::research::sharedmoves;
+    if(!out || size!=sizeof(*out) || ownerThread.load()!=GetCurrentThreadId())return false;
+    *out=stats;return true;
+}

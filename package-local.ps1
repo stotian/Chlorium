@@ -1,15 +1,21 @@
-param([string]$OutputDirectory = 'dist', [switch]$Audit, [switch]$Experimental, [switch]$DirectPages)
+param([string]$OutputDirectory = 'dist', [switch]$Audit, [switch]$Experimental, [switch]$DirectPages, [switch]$ResidentGroups)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = $PSScriptRoot
+if ($ResidentGroups) {
+    $DirectPages = $true
+    if (!$PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = 'dist-resident-2091' }
+}
 if ($DirectPages -and (!$Experimental -or $Audit)) { throw 'Direct pages require -Experimental without -Audit' }
-if ($DirectPages -and !$PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = 'dist-direct-2091' }
-$buildRoot = if ($DirectPages) { Join-Path $root 'build-direct-2091' } else { Join-Path $root 'build' }
+if ($DirectPages -and !$ResidentGroups -and !$PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = 'dist-direct-2091' }
+$buildRoot = if ($ResidentGroups) { Join-Path $root 'build-resident-2091' } elseif ($DirectPages) { Join-Path $root 'build-direct-2091' } else { Join-Path $root 'build' }
 $cachePath = Join-Path $buildRoot 'CMakeCache.txt'
 if (!(Test-Path -LiteralPath $cachePath)) { throw 'Configure and compile before packaging' }
 $cacheText = Get-Content -LiteralPath $cachePath -Raw
 $directBuild = $cacheText -match '(?m)^CHLORIUM_EXPERIMENTAL_DIRECT_PAGES:BOOL=ON\r?$'
 if ([bool]$DirectPages -ne $directBuild) { throw 'Direct page build and package selection differ' }
+$residentBuild = $cacheText -match '(?m)^CHLORIUM_EXPERIMENTAL_RESIDENT_GROUPS:BOOL=ON\r?$'
+if ([bool]$ResidentGroups -ne $residentBuild) { throw 'Resident group build and package selection differ' }
 $auditBuild = $cacheText -match '(?m)^CHLORIUM_RUNTIME_AUDIT:BOOL=ON\r?$'
 $harnessOnly = $cacheText -match '(?m)^CHLORIUM_AUDIT_HARNESS_ONLY:BOOL=ON\r?$'
 $orbitProbe = $cacheText -match '(?m)^CHLORIUM_ORBIT_BENCHMARK:BOOL=ON\r?$'
@@ -65,7 +71,8 @@ else {
     $manifest.settings.PSObject.Properties.Remove('ingame_enable')
     $manifest.settings.PSObject.Properties.Remove('use_mapped_buffers')
 }
-if ($DirectPages) { $manifest.name = 'Chlorium Direct Pages 2.2091 (experimental)' }
+if ($ResidentGroups) { $manifest.name = 'Chlorium R80 Resident Groups (experimental)' }
+elseif ($DirectPages) { $manifest.name = 'Chlorium Direct Pages 2.2091 (experimental)' }
 if ($Experimental -and (!$snapshots -or $nativeQuads)) {
     $manifest.settings.enabled.name = 'Activer cette experience'
     $manifest.settings.PSObject.Properties.Remove('ingame_enable')
@@ -102,6 +109,7 @@ if ($heap -ne $binaryText.Contains('CHLORIUM_EXPERIMENTAL_HEAP_RELEASE_V1')) { t
 if ($snapshots -ne $binaryText.Contains('CHLORIUM_EXPERIMENTAL_NATIVE_SNAPSHOTS_V1')) { throw 'Native snapshot build identity mismatch' }
 if ($snapshots -and $binaryText.Contains('CHLORIUM_NATIVE_ATLAS_CACHE_IMPLEMENTATION_V1')) { throw 'Snapshot builds must not include the retired atlas cache' }
 if ($directBuild -ne $binaryText.Contains('CHLORIUM_DIRECT_PAGES_GD2091')) { throw 'Direct page DLL identity mismatch' }
+if ($residentBuild -ne $binaryText.Contains('CHLORIUM_RESIDENT_GROUPS_GD2091')) { throw 'Resident group DLL identity mismatch' }
 if ($directBuild) {
     foreach ($marker in @('CHLORIUM_RESIDENT_CONTINUOUS_R57','CHLORIUM_DIRECT_VERTEX_PAGES_R65',
         'CHLORIUM_DIRECT_CONTEXT_GUARD_R67','CHLORIUM_NATIVE_VERTEX_AUTHORITY_R67','CHLORIUM_DETACHED_PAUSE_GUARD_V1')) {
@@ -129,6 +137,16 @@ try {
     }
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $dll, "$id.dll") | Out-Null
     $names = @{}
+    if ($ResidentGroups) {
+        $shaders = @{
+            'r80-advance.comp' = 'research/R4-80/advance.comp'
+            'r80-canonical.comp' = 'research/R4-78/canonical_scatter.comp'
+        }
+        foreach ($name in $shaders.Keys) {
+            $names[$name] = $true
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $root $shaders[$name]), "resources/$id/$name") | Out-Null
+        }
+    }
     Get-ChildItem (Join-Path $root 'resources') -File -Recurse | ForEach-Object {
         if ($names.ContainsKey($_.Name)) { throw "Duplicate resource: $($_.Name)" }
         $names[$_.Name] = $true
@@ -138,6 +156,12 @@ try {
 $zip = [IO.Compression.ZipFile]::OpenRead($package)
 try {
     if (!$zip.GetEntry("$id.dll") -or !$zip.GetEntry("resources/$id/objectDrawing.vert") -or !$zip.GetEntry("resources/$id/shared.h")) { throw 'Package incomplete' }
+    if ($ResidentGroups) {
+        foreach ($name in $shaders.Keys) {
+            $entry = $zip.GetEntry("resources/$id/$name")
+            if (!$entry -or !$entry.Length) { throw "Missing resident group shader $name" }
+        }
+    }
     Write-Output "Package verified: $($zip.Entries.Count) entries"
 } finally { $zip.Dispose() }
 Get-FileHash $package | Format-List

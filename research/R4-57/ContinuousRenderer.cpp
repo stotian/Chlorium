@@ -1,6 +1,12 @@
 #ifdef CHLORIUM_LIVE_ROOT_DRAW_R78
 #include "../R4-78/TraceAdapter.hpp"
 #endif
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+#include "../R4-80/LiveGroups.hpp"
+#if defined(CHLORIUM_LIVE_ROOT_DRAW_R78) || !defined(CHLORIUM_DIRECT_PAGES_GD2091)
+#error R80 requires the isolated GD 2.2091 direct renderer
+#endif
+#endif
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCSpriteBatchNode.hpp>
 #include <Geode/modify/CCTextureAtlas.hpp>
@@ -410,6 +416,10 @@ class $modify(ChloriumContinuousFrame,CCDisplayLinkDirector){
             qualifyFrame(inLevel);
 #endif
         }
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+        const bool onOwner=ownerThread.load()==GetCurrentThreadId();
+        chlorium::research::sharedmoves::FrameScope frame(onOwner,onOwner && directCallbacks && isolatedIndexWriters);
+#endif
 #ifdef CHLORIUM_GROUP_STATE_TRACE_R63
         if(ownerThread.load()==GetCurrentThreadId())chlorium::research::grouptrace::begin(PlayLayer::get(),isolatedIndexWriters && enabled());
 #endif
@@ -446,6 +456,10 @@ class $modify(ChloriumContinuousBatch,CCSpriteBatchNode){
 class $modify(ChloriumContinuousAtlas,CCTextureAtlas){
     void drawNumberOfQuads(unsigned count,unsigned first){
         using namespace chlorium::research::continuous;
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+        chlorium::research::sharedmoves::AtlasScope atlasScope;
+        if(atlasScope.nested){CCTextureAtlas::drawNumberOfQuads(count,first);return;}
+#endif
 #ifdef CHLORIUM_NATIVE_UPLOAD_DEFERRAL_R59
         struct KeepPartialDirty {
             CCTextureAtlas* atlas;bool keep;
@@ -492,10 +506,47 @@ class $modify(ChloriumContinuousAtlas,CCTextureAtlas){
             }
         }
 #endif
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+        if(drawn){
+            using chlorium::research::sharedmoves::Draw;
+            const auto atlasId=m_uID;
+            const auto result=chlorium::research::sharedmoves::prepare(this,currentBatch);
+            if(result==Draw::verified){
+                // R80 published verified bytes to the existing store. Never
+                // restore an old buffer name over a change made by Cocos.
+                struct Recover {
+                    bool& dirty;
+                    bool accepted=false;
+                    ~Recover(){if(!accepted)dirty=true;}
+                } recover{m_bDirty};
+                m_bDirty=false;
+                drawNative();
+                recover.accepted=chlorium::research::sharedmoves::submitted(this,currentBatch);
+                if(!recover.accepted)return;
+                ++directAtlas.canonicalUploads;directAtlas.canonicalBytes+=std::size_t(count)*96;
+                ++stats.committed;stats.committedQuads+=count;
+                return;
+            }
+            if(result==Draw::native){
+                chlorium::snapshot::markNativeVboDirtyForFallback(m_bDirty);
+                ++stats.nativeFallbacks;
+                // A reentrant native callback may have resized or detached
+                // this full atlas while the candidate was being prepared.
+                if(m_uID!=atlasId || !currentBatch || currentBatch->m_pobTextureAtlas!=this ||
+                   !m_pQuads || !m_pTexture || !m_uTotalQuads || m_uTotalQuads>m_uCapacity)return;
+                count=m_uTotalQuads;
+                drawNative();return;
+            }
+        }
+        // Keep unsupported draws native in the R80 profile. In particular a
+        // refused session cannot fall through to a second experimental path.
+        ++stats.nativeFallbacks;drawNative();return;
+#else
         if(drawn && directAtlas.draw(m_pBuffersVBO[0],m_bDirty,m_pQuads,count,first,m_uTotalQuads,m_uCapacity,drawNative)){
             ++stats.committed;stats.committedQuads+=count;
         }else{++stats.nativeFallbacks;drawNative();}
         return;
+#endif
 #else
         if(!attempt(this,count,first)){++stats.nativeFallbacks;drawNative();return;}
         DiscardNative discard;

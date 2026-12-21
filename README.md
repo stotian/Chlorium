@@ -20,6 +20,12 @@ dispose de son propre dossier de compilation. Il garde le dessin Cocos, la mise
 à jour du tampon natif et la logique de jeu. Ce port reste à compiler et à
 qualifier sur GD 2.2091. Il est désactivé dans le paquet standard.
 
+Le [moteur R80](research/R4-80/DECISION.md) regroupe les déplacements des
+décorations par séquence de groupes et garde leurs positions sur GPU. Son
+profil séparé conserve la simulation native et contrôle chaque atlas avant
+le dessin. Les relectures GPU peuvent elles-mêmes provoquer des pics. Aucun
+gain ni résultat visuel en jeu n'est établi pour ce profil.
+
 Sur [Orbit à 96–100 %](docs/PASSAGES-LOURDS.md), la première passe complète
 du port situe le poste principal dans `transformAreaObjects`. Le focus n'a
 pas été confirmé. Les [mesures de diagnostic](research/R4-08/DECISION.md)
