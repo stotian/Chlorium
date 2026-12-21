@@ -1,8 +1,9 @@
 # R80 — Programmes de déplacement partagés sur GPU
 
 Prototype pour GD 2.2091 et Geode 6.0.0, isolé du paquet standard. Les
-résultats des anciennes versions ne valident pas ce code. Aucun test ni
-chronométrage n'a été exécuté pendant cette étape.
+résultats des anciennes versions ne valident pas ce code. La DLL Windows x64
+a compilé et le paquet contient 38 entrées, dont les deux shaders. Aucun test
+de rendu ni chronométrage en jeu n'a été exécuté pendant cette étape.
 
 ## Choix de conception
 
@@ -56,8 +57,29 @@ les blocs. Le plan reste sur GPU entre deux images de structure identique.
 Une position ne peut rester en mémoire GPU que si l'adresse, l'identifiant,
 les deux coordonnées et les indicateurs, y compris le numéro de classe, sont
 identiques à la prochaine entrée native. Les ruptures redemandent des données
-natives et sont comptées. Le résultat est relu une fois avant le premier
-dessin concerné, puis comparé aux positions courantes des sprites à dessiner.
+natives et sont comptées. Le résultat disponible au premier dessin concerné
+est comparé aux positions courantes des sprites à dessiner.
+
+## Soumission avant le dessin
+
+L'entrée de `GJBaseGameLayer::visit` sur le PlayLayer courant soumet le
+programme si la scène, le contexte et les mouvements sont admissibles. Une
+écriture tardive observée annule la participation de cette image. Les bindings
+confirment le point d'entrée, sans garantir l'ordre de tous les callbacks.
+
+Comme dans le [transfert asynchrone de Godot](https://docs.godotengine.org/en/stable/classes/class_renderingdevice.html#class-renderingdevice-method-buffer-get-data-async),
+la préparation et la consommation sont séparées. Après la barrière de mise
+à jour, le GPU copie les positions vers un tampon privé à mapping persistant
+cohérent. Une [clôture OpenGL](https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/main/extensions/ARB/ARB_buffer_storage.txt)
+protège la lecture CPU et la réutilisation de la mémoire. L'appel
+[`glClientWaitSync`](https://raw.githubusercontent.com/KhronosGroup/OpenGL-Refpages/main/gl4/glClientWaitSync.xml)
+utilise un délai nul. Aucune attente active, relance ni réutilisation du
+résultat précédent en cas de retard. Le dessin Cocos reste disponible.
+
+Comparer `poseBusy` (travail précédent en cours), `poseLate` (résultat actuel
+indisponible), `poseReady` (positions reçues) et `unsubmittedDraws` (dessin
+sans soumission). Un pilote peut différer l'envoi jusqu'à la présentation.
+Le coût des copies et des vérifications synchrones de l'atlas reste à mesurer.
 
 La géométrie, les paramètres et les indices de paramètres ont chacun une copie
 privée des derniers octets transmis. Le moteur compare les valeurs exactes et
@@ -68,6 +90,8 @@ dessin reste nécessaire, même si les trois flux semblent inchangés.
 
 ## Intégration GD 2.2091
 
+Si les bindings du SDK sont incomplets, définir `GEODE_BINDINGS_REPO_PATH`
+sur le dépôt de bindings 2.2091 contenant son propre `CMakeLists.txt`.
 Le profil se construit avec `build-local.cmd --resident-groups-2091` puis
 `./package-local.ps1 -Experimental -ResidentGroups`. Les répertoires sont
 `build-resident-2091` et `dist-resident-2091`. Les deux shaders font partie du
@@ -92,6 +116,6 @@ pendant le dessin redemande une mise à jour au prochain passage.
 `ChloriumReadResidentGroupsR80` expose sur le thread propriétaire les compteurs
 du profil, dont les classes, les envois, les positions écartées et les atlas
 soumis. Un atlas vérifié et un dessin terminé sont deux événements distincts.
-Les relectures synchrones et le maintien de la simulation native sont des coûts
+Les relectures de l'atlas et le maintien de la simulation native sont des coûts
 réels. Ni le nombre d'opérations représentées ni celui des octets réutilisés
 ne mesure du temps économisé.

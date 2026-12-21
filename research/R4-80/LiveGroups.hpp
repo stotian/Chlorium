@@ -11,6 +11,7 @@ struct Stats {
     std::uint64_t rootUploadBytes=0, inputUploadBytes=0, inputReuseBytes=0;
     std::uint64_t positionDeclines=0, verifiedQuads=0, verifiedBytes=0;
     std::uint64_t submitted=0, nativeFallbacks=0, failures=0, invalidations=0, rejectedDraws=0;
+    std::uint64_t poseBusy=0, poseLate=0, poseReady=0, unsubmittedDraws=0;
 };
 
 class FrameScope {
