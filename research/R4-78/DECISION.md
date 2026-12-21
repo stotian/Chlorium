@@ -67,3 +67,18 @@ of 64. Each block retains a bounds check and the FP control check at dispatch.
 Only the ranges and the two state lanes change between dispatches. A frame with
 no scheduled operations reads back the current state without binding empty
 command buffers. All frames retain the final resident-state comparison.
+
+The canonical writer admits up to 128 current rows, rejects duplicate target
+indices with a fixed bitmap and only allocates an image after admission. The
+marker upload and both complete readbacks share a single reusable byte buffer
+bounded by 16,384 × 96 bytes (1.5 MiB). Previously three full images were live
+at the final comparison. This limit describes the image payload, excluding
+transient allocator growth, driver memory and the original Cocos atlas.
+
+After reading the marked VBO, the writer undoes the same one-bit marker at
+each unique target in its private copy and compares every byte with the native
+image. It renews the read sentinel before both reads. The final read is compared
+without modification. The full native fallback and both GPU synchronizations
+remain in place. Root storage sizes are also checked before GPU use, without
+consuming the game's GL error state. A size check cannot prove the contents of
+a reused allocation, so the final comparisons remain necessary.

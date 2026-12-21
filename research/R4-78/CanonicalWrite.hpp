@@ -9,9 +9,14 @@
 #include "ComputeLease.hpp"
 #include "../R4-75/Admission.hpp"
 #include "../R4-77/ParameterClasses.hpp"
-#include <fstream>
+#include <algorithm>
+#include <array>
+#include <bitset>
+#include <cstddef>
+#include <cstring>
 #include <filesystem>
-#include <set>
+#include <fstream>
+#include <memory>
 namespace chlorium::research::canonicaldraw {
 using State=mixedprogram::State;using Row=rootgeometry::Row;using Quad=snapshot::NativeQuadState;
 inline GLuint compile(const std::filesystem::path& file){
@@ -23,12 +28,46 @@ inline GLuint compile(const std::filesystem::path& file){
 class CanonicalWrite {
     std::shared_ptr<gl::ContextEpoch<>> context_;GLuint program_=0,buffers_[3]{};GLint count_=-1;using Dispatch=void(APIENTRY*)(GLuint,GLuint,GLuint);Dispatch dispatch_=nullptr;
     parameterclasses::Cache classes_;
+    static constexpr std::size_t maxQuads = 16384, maxSources = 128;
+    std::array<resident::Geometry,maxSources> geometry_;
+    std::array<resident::Parameters,maxSources> parameters_;
+    std::array<unsigned char,maxSources> admitted_;
+    std::unique_ptr<std::byte[]> image_;
+    std::size_t imageBytes_ = 0;
+
+    // The logical prefix is always fully overwritten. Do not copy a previous
+    // atlas when growing, or expose the unused tail of a larger allocation.
+    void reserveImage(std::size_t bytes) {
+        if(bytes<=imageBytes_) return;
+        const auto capacity=std::min(maxQuads*sizeof(Quad),std::max(bytes,2*imageBytes_));
+        image_=std::make_unique_for_overwrite<std::byte[]>(capacity);
+        imageBytes_=capacity;
+    }
+
+    // The first byte is the low byte of TL.x on the pinned little-endian ABI.
+    // XOR is its own inverse, including for signed zero and NaN payloads.
+    static_assert(sizeof(Quad)==96 && offsetof(Quad,corners)==0 && offsetof(snapshot::NativeQuadVertex,x)==0);
+    void toggleMarkers(unsigned count) noexcept {
+        for(unsigned i=0;i<count;++i)
+            image_[geometry_[i].control[3]*sizeof(Quad)] ^= std::byte{1};
+    }
+
+    bool readMatches(std::span<const std::byte> native,unsigned count,bool marked) {
+        std::memset(image_.get(),0xa5,native.size());
+        // A missing GL read cannot match either the marked or final image.
+        const auto probe=geometry_[0].control[3]*sizeof(Quad);
+        image_[probe]=~native[probe];
+        glGetBufferSubData(GL_ARRAY_BUFFER,0,native.size(),image_.get());
+        if(marked) toggleMarkers(count);
+        return std::memcmp(image_.get(),native.data(),native.size())==0;
+    }
 public:
     std::uint64_t committed=0,quads=0,verifiedBytes=0,failures=0,declines=0;
 #ifdef CHLORIUM_PRIVATE_CANONICAL_DRAW_CHECKS
     bool denyDispatch=false;
 #endif
     explicit CanonicalWrite(const std::filesystem::path& shader){
+        admitted_.fill(1);
         HostState preserve;check(wglGetCurrentContext()!=nullptr,"canonical context available");GLint major=0,minor=0;glGetIntegerv(GL_MAJOR_VERSION,&major);glGetIntegerv(GL_MINOR_VERSION,&minor);check(major>4 || (major==4 && minor>=4),"canonical compute requires GL4.4");
         context_=gl::acquireContextEpoch();check(bool(context_),"canonical context epoch");ComputeLease lease(context_);dispatch_=gl::currentProc<Dispatch>("glDispatchCompute");check(dispatch_!=nullptr,"canonical dispatch available");
         try{program_=compile(shader);count_=glGetUniformLocation(program_,"objectCount");check(count_>=0,"canonical shader interface");glGenBuffers(3,buffers_);check(buffers_[0] && buffers_[1] && buffers_[2],"canonical input buffers");}
@@ -39,32 +78,47 @@ public:
     // On false, the caller must leave dirty=true and execute the complete native upload/draw.
     bool prepare(GLuint canonical,GLuint residentState,std::span<const Quad> native,std::span<const State> states,std::span<const Row* const> rows,std::span<const unsigned> poseSlots)noexcept{
         HostState preserve;try{
-            if(!context_ || !context_->isCurrent() || !canonical || !residentState || native.empty() || native.size()>16384 || states.empty() || states.size()>128 || rows.empty() || rows.size()>128 || rows.size()!=poseSlots.size()){++declines;return false;}
+            if(!context_ || !context_->isCurrent() || !canonical || !residentState || native.empty() || native.size()>maxQuads || states.empty() || states.size()>maxSources || rows.empty() || rows.size()>maxSources || rows.size()!=poseSlots.size()){++declines;return false;}
+            std::bitset<maxQuads> targets;
+            unsigned count=0;
+            for(unsigned i=0;i<rows.size();++i){
+                check(rows[i]!=nullptr,"canonical source row");
+                const auto& row=*rows[i];
+                const auto target=row.source.atlasIndex;
+                auto& g=geometry_[count];
+                const auto admission=rootgeometry::encodeNativeRow(row,states,poseSlots[i],g,parameters_[count]);
+                if(!admission.accepted) continue;
+                if(target>=native.size() || targets.test(target) || std::memcmp(&row.quad,&native[target],sizeof(Quad))){
+                    ++declines;return false;
+                }
+                targets.set(target);
+                g.control[3]=target;
+                ++count;
+            }
+            if(!count){++declines;return false;}
             ComputeLease lease(context_);if(!glIsBuffer(canonical) || !glIsBuffer(residentState)){++declines;return false;}
             glBindBuffer(GL_ARRAY_BUFFER,canonical);GLint mapped=0,immutable=0;GLint64 bytes=0;glGetBufferParameteriv(GL_ARRAY_BUFFER,GL_BUFFER_MAPPED,&mapped);glGetBufferParameteriv(GL_ARRAY_BUFFER,0x821f,&immutable);glGetBufferParameteri64v(GL_ARRAY_BUFFER,GL_BUFFER_SIZE,&bytes);
             if(mapped || immutable || bytes<0 || std::uint64_t(bytes)<native.size_bytes()){++declines;return false;}
             GLint64 rootBytes=0;GLint rootMapped=0;glBindBuffer(storage,residentState);glGetBufferParameteri64v(storage,GL_BUFFER_SIZE,&rootBytes);glGetBufferParameteriv(storage,GL_BUFFER_MAPPED,&rootMapped);
             if(rootMapped || rootBytes<0 || std::uint64_t(rootBytes)<states.size_bytes()){++declines;return false;}
-            std::vector<resident::Geometry> geometry;std::vector<resident::Parameters> parameters;std::set<unsigned> targets;auto poison=std::vector<Quad>(native.begin(),native.end());
-            for(unsigned i=0;i<rows.size();++i){check(rows[i]!=nullptr,"canonical source row");const auto& row=*rows[i];const auto target=row.source.atlasIndex;resident::Geometry g;resident::Parameters p;
-                const auto admission=rootgeometry::encodeNativeRow(row,states,poseSlots[i],g,p);if(!admission.accepted)continue;
-                if(target>=native.size() || std::memcmp(&row.quad,&native[target],96) || !targets.insert(target).second){++declines;return false;}g.control[3]=target;geometry.push_back(g);parameters.push_back(p);
-                auto word=std::bit_cast<unsigned>(poison[target].corners[0].x)^1u;std::memcpy(&poison[target].corners[0].x,&word,4);
-            }
-            if(geometry.empty()){++declines;return false;}std::vector<unsigned char> admitted(geometry.size(),1);const auto& classes=classes_.update(parameters,admitted);
+            reserveImage(native.size_bytes());
+            const auto& classes=classes_.update({parameters_.data(),count},{admitted_.data(),count});
             auto upload=[&](unsigned buffer,unsigned binding,const auto values){glBindBuffer(storage,buffers_[buffer]);glBufferData(storage,values.size_bytes(),values.data(),GL_DYNAMIC_DRAW);GLint64 allocated=0;glGetBufferParameteri64v(storage,GL_BUFFER_SIZE,&allocated);check(allocated==GLint64(values.size_bytes()),"canonical input storage");glBindBufferBase(storage,binding,buffers_[buffer]);};
-            upload(0,1,std::span<const resident::Geometry>(geometry));upload(1,2,std::span<const resident::Parameters>(classes.values));upload(2,5,std::span<const unsigned>(classes.slots));
-            glBindBuffer(GL_ARRAY_BUFFER,canonical);glBufferSubData(GL_ARRAY_BUFFER,0,poison.size()*96,poison.data());
-            std::vector<Quad> poisoned(poison.size());std::memset(poisoned.data(),0xa5,poisoned.size()*96);glGetBufferSubData(GL_ARRAY_BUFFER,0,poisoned.size()*96,poisoned.data());
-            if(std::memcmp(poisoned.data(),poison.data(),poison.size()*96)){++failures;return false;}
-            glUseProgram(program_);glBindBufferBase(storage,0,residentState);glBindBufferBase(storage,3,canonical);glUniform1ui(count_,unsigned(geometry.size()));glMemoryBarrier(0x2000);
+            upload(0,1,std::span<const resident::Geometry>(geometry_.data(),count));upload(1,2,std::span<const resident::Parameters>(classes.values));upload(2,5,std::span<const unsigned>(classes.slots));
+            const auto source=std::as_bytes(native);
+            std::memcpy(image_.get(),source.data(),source.size());
+            toggleMarkers(count);
+            glBindBuffer(GL_ARRAY_BUFFER,canonical);
+            glBufferSubData(GL_ARRAY_BUFFER,0,source.size(),image_.get());
+            if(!readMatches(source,count,true)){++failures;return false;}
+            glUseProgram(program_);glBindBufferBase(storage,0,residentState);glBindBufferBase(storage,3,canonical);glUniform1ui(count_,count);glMemoryBarrier(0x2000);
 #ifdef CHLORIUM_PRIVATE_CANONICAL_DRAW_CHECKS
             if(!denyDispatch)
 #endif
-            dispatch_((unsigned(geometry.size())+63)/64,1,1);
-            glMemoryBarrier(0x2001|GL_BUFFER_UPDATE_BARRIER_BIT);std::vector<Quad> actual(native.size());std::memset(actual.data(),0xa5,actual.size()*96);glGetBufferSubData(GL_ARRAY_BUFFER,0,actual.size()*96,actual.data());
-            if(std::memcmp(actual.data(),native.data(),native.size_bytes())){++failures;return false;}
-            ++committed;quads+=geometry.size();verifiedBytes+=native.size_bytes();return true;
+            dispatch_((count+63)/64,1,1);
+            glMemoryBarrier(0x2001|GL_BUFFER_UPDATE_BARRIER_BIT);
+            if(!readMatches(source,count,false)){++failures;return false;}
+            ++committed;quads+=count;verifiedBytes+=native.size_bytes();return true;
         }catch(...){++failures;return false;}
     }
 };
