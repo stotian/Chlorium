@@ -8,6 +8,7 @@
 #include <fstream>
 #include <Geode/cocos/platform/win32/CCGL.h>
 #include "MovementFrame.hpp"
+#include "DrawCost.hpp"
 #include "ResidentPositions.hpp"
 #include "../R4-75/GameGeometry.hpp"
 #include <atomic>
@@ -96,6 +97,7 @@ struct Session {
         active=true;
     }
     void advance() {
+        cost::Timer advanceCost(cost::counters.advance);
         const auto& program=movement.compile();
         if(!positions || !writer) {
             const auto path=std::filesystem::path(Mod::get()->getResourcesDir().native());
@@ -176,7 +178,10 @@ struct Session {
         pointers.reserve(rows.size());
         for(const auto& row:rows)pointers.push_back(&row);
         const auto errors=writer->failures;
-        const auto ok=writer->prepare(drawing.buffer,positions->buffer(),native,poses,pointers,slots);
+        const auto ok=[&]{
+            cost::Timer timer(cost::counters.prepare);
+            return writer->prepare(drawing.buffer,positions->buffer(),native,poses,pointers,slots);
+        }();
         stats.inputUploadBytes=writer->inputStats().uploadedBytes;
         stats.inputReuseBytes=writer->inputStats().reusedBytes;
         stats.verifiedQuads=writer->quads;
@@ -187,6 +192,7 @@ struct Session {
             writer->invalidateInputs();
             return Draw::native;
         }
+        cost::Timer publishCost(cost::counters.publish);
         if(!writer->publish(drawing.buffer,native) || !unchanged(atlas,batch)) {
             ++stats.failures;refuse();return Draw::native;
         }
@@ -206,6 +212,7 @@ struct MovementScope {
             session.refuse();return;
         }
         entered=session.moving=true;
+        cost::Timer observeCost(cost::counters.observe);
         try { session.movement.observe(objects,dx,dy,stats); }
         catch(...) {session.refuse();}
     }
@@ -344,6 +351,12 @@ class $modify(ChloriumSharedMoveLifetime,PlayLayer) {
         PlayLayer::loadFromCheckpoint(checkpoint);
     }
 };
+extern "C" __declspec(dllexport) bool ChloriumReadDrawCostR80(
+    chlorium::research::sharedmoves::cost::Counters* out,std::size_t size){
+    using namespace chlorium::research::sharedmoves;
+    if(!out || size!=sizeof(*out) || ownerThread.load()!=GetCurrentThreadId())return false;
+    *out=cost::counters;return true;
+}
 extern "C" __declspec(dllexport) bool ChloriumReadResidentGroupsR80(
     chlorium::research::sharedmoves::Stats* out,std::size_t size) {
     using namespace chlorium::research::sharedmoves;

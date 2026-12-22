@@ -3,6 +3,8 @@
 #endif
 #ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
 #include "../R4-80/LiveGroups.hpp"
+#include "../R4-80/DrawCost.hpp"
+namespace groupcost=chlorium::research::sharedmoves::cost;
 extern "C" __declspec(dllexport) const char chloriumR80ReferenceIdentity[]="CHLORIUM_R80_REFERENCE_2091";
 #if defined(CHLORIUM_LIVE_ROOT_DRAW_R78) || !defined(CHLORIUM_DIRECT_PAGES_GD2091)
 #error R80 requires the isolated GD 2.2091 direct renderer
@@ -136,6 +138,10 @@ bool isolatedMods(const std::vector<Mod*>& mods){
 }
 void qualifyFrame(bool inLevel) noexcept {
     PostState preserve;
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+    groupcost::enable(inLevel);
+    groupcost::Timer qualification(groupcost::counters.qualify);
+#endif
     isolatedIndexWriters=false;
 #ifdef CHLORIUM_DIRECT_VERTEX_PAGES_R65
     directCallbacks=false;
@@ -145,15 +151,23 @@ void qualifyFrame(bool inLevel) noexcept {
 #ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
         // A/B only for the installed probe's unsaved level. Do not write
         // settings or disable other mods, and resume normally on return.
-        static const bool reference=[]{
+        enum class Trial{regular,control,replay};
+        static const auto trial=[]{
             const auto mode=std::getenv("CHLORIUM_INSTALLED_MODE");
-            return mode && std::string_view(mode)=="reference" &&
-                std::getenv("CHLORIUM_INSTALLED_TOKEN") && GetModuleHandleW(L"local.chlorium.audit.dll");
+            if(!GetModuleHandleW(L"local.chlorium.audit.dll"))return Trial::regular;
+            if(std::getenv("CHLORIUM_BENCHMARK_LEVEL"))return Trial::replay;
+            if(!mode || !std::getenv("CHLORIUM_INSTALLED_TOKEN"))return Trial::regular;
+            if(std::string_view(mode)=="reference")return Trial::control;
+            if(std::string_view(mode)=="r80")return Trial::replay;
+            return Trial::regular;
         }();
-        if(reference){
-            const auto play=PlayLayer::get();
-            if(play && play->m_level && play->m_level->m_dontSave && play->m_level->m_levelID.value()==0)return;
-        }
+        const auto play=PlayLayer::get();
+        const bool probe=trial!=Trial::regular && play && play->m_level && play->m_level->m_dontSave &&
+            play->m_level->m_levelID.value()==0;
+        // Full CPU + GPU replay regressed the target on Intel UHD.
+        // Use it only on request, leaving the timing fix independent.
+        if(probe ? trial==Trial::control
+                 : !Mod::get()->getSettingValue<bool>("pose-replay"))return;
 #endif
         auto* loader=Loader::get();
         if(loader->getLoadingState()!=Loader::LoadingState::Done)return;
@@ -469,6 +483,9 @@ class $modify(ChloriumContinuousBatch,CCSpriteBatchNode){
         auto old=currentBatch;
         currentBatch=ownerThread.load()==GetCurrentThreadId() && objectLayer(this)?this:nullptr;
         struct Restore{CCSpriteBatchNode* old;~Restore(){currentBatch=old;}}restore{old};
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+        groupcost::Timer batchCost(groupcost::counters.batch,currentBatch!=nullptr);
+#endif
 #ifdef CHLORIUM_RENDERER_TIMING_R60
         chlorium::research::residenttiming::BatchScope timing(currentBatch!=nullptr);
 #endif
@@ -490,10 +507,21 @@ class $modify(ChloriumContinuousAtlas,CCTextureAtlas){
             retainPartialDirty(flag(&m_bDirty),first,count,m_uTotalQuads)};
 #endif
         if(!currentBatch){CCTextureAtlas::drawNumberOfQuads(count,first);return;}
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+        groupcost::Timer atlasCost(groupcost::counters.atlas);
+        if(groupcost::tracing){
+            auto& costs=groupcost::counters;
+            ++costs.calls;costs.quads+=count;
+            if(m_bDirty){++costs.dirty;costs.bytes+=std::uint64_t(count)*96;}
+        }
+#endif
 #ifdef CHLORIUM_RENDERER_TIMING_R60
         chlorium::research::residenttiming::Scope timing(chlorium::research::residenttiming::Stage::atlas);
 #endif
         const auto drawNative=[&]{
+#ifdef CHLORIUM_RESIDENT_GROUPS_GD2091
+            groupcost::Timer nativeCost(groupcost::counters.native);
+#endif
 #ifdef CHLORIUM_RENDERER_TIMING_R60
             chlorium::research::residenttiming::Scope timing(chlorium::research::residenttiming::Stage::native);
 #endif

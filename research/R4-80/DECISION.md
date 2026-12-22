@@ -178,3 +178,22 @@ essai R80 précède l'ajout de l'empreinte du niveau et le changement de
 fenêtre du compteur FPS. Ces parcours incomplets sont des diagnostics.
 Ils suffisent pour écarter la cadence constante sur ces essais. Ils ne
 permettent ni de certifier la fin ni d'attribuer la mort à un mod.
+
+## Defeated Circles, parcours complets sur le profil personnel
+
+Deux parcours de la copie auto 127429461 v1 (85 412 objets), sans mort,
+avec la même installation, le même auditeur et 35 modules chargés.
+Les intervalles sont mesurés entre retours de présentation, démarrage inclus.
+
+| Mode avec Chlorium | Images | FPS | p99 ms | Images > 4,167 ms |
+|---|---:|---:|---:|---:|
+| R80 avec projection | 5 958 | 96,24 | 22,05 | 5 744 |
+| Cocos, projection coupée | 6 993 | 112,84 | 15,11 | 6 592 |
+
+Le parcours R80 a produit 644 dessins, 828 poses prêtes et 3 959 tardives.
+Une seule paire ne permet pas de quantifier un gain. La projection vérifiée
+reste expérimentale et sur demande (`pose-replay`, désactivée par défaut).
+Les mesures R80 demandent explicitement la projection sur la scène privée.
+Les compteurs de coût du profil installé sont inclusifs et peuvent se
+recouvrir. Ne pas additionner ces durées. Ces deux parcours conservent le
+shake et sont distincts de la campagne isolée ci-dessous.

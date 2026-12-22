@@ -4,11 +4,13 @@
 #include <Geode/modify/CCDisplayLinkDirector.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCEGLView.hpp>
+#include <Geode/modify/CCSpriteBatchNode.hpp>
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/binding/LevelDownloadDelegate.hpp>
 #include "../research/R4-80/LiveGroups.hpp"
+#include "../research/R4-80/DrawCost.hpp"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -23,6 +25,8 @@ namespace {
 using Clock=std::chrono::steady_clock;
 using Stats=chlorium::research::sharedmoves::Stats;
 using ReadStats=bool(*)(Stats*,std::size_t);
+using Costs=chlorium::research::sharedmoves::cost::Counters;
+using ReadCosts=bool(*)(Costs*,std::size_t);
 struct Goal{int level,fps,from,to;};
 constexpr Goal goals[]{
 #include "ChloriumFrameGoals.inc"
@@ -31,6 +35,8 @@ struct Frame {
     double percent=0,gameTime=0,interval=0,main=0,swap=0,update=0,visibility=0,area=0,draw=0;
     unsigned foreground=0,paused=0,dead=0,swaps=0;
     std::uint64_t submitted=0,late=0,ready=0,declines=0,failures=0;
+    double preVisibility=0,move=0,command=0,sort=0,visit=0;
+    Costs costs{};
 };
 double ms(Clock::time_point end,Clock::time_point start){
     return std::chrono::duration<double,std::milli>(end-start).count();
@@ -50,6 +56,8 @@ bool setup=false,completed=false,reference=false;
 double lastTime=0;
 Stats previousStats{};
 ReadStats readStats=nullptr;
+ReadCosts readCosts=nullptr;
+Costs previousCosts{};
 Frame frame;
 HWND window=nullptr;
 
@@ -70,12 +78,18 @@ void finish(const char* reason,PlayLayer* play=nullptr){
     const bool ours=own(play);
     std::ofstream out(dir/"frames.csv");
     out<<"frame,percent,game_time,interval_ms,main_ms,swap_ms,update_ms,visibility_ms,area_ms,draw_ms,"
-        "foreground,paused,dead,swaps,submitted,late,ready,declines,failures\n";
+        "foreground,paused,dead,swaps,submitted,late,ready,declines,failures,"
+        "pre_visibility_ms,move_ms,command_ms,sort_ms,visit_ms,qualify_ms,observe_ms,advance_ms,"
+        "prepare_ms,publish_ms,batch_ms,atlas_ms,native_ms,atlas_calls,quads,dirty,dirty_bytes\n";
     unsigned n=0;
     for(const auto& f:samples){
-        out<<fmt::format("{},{:.7f},{:.8f},{:.7f},{:.7f},{:.7f},{:.7f},{:.7f},{:.7f},{:.7f},{},{},{},{},{},{},{},{},{}\n",
+        out<<fmt::format("{},{:.7f},{:.8f},{:.7f},{:.7f},{:.7f},{:.7f},{:.7f},{:.7f},{:.7f},{},{},{},{},{},{},{},{},{},",
             ++n,f.percent,f.gameTime,f.interval,f.main,f.swap,f.update,f.visibility,f.area,f.draw,
             f.foreground,f.paused,f.dead,f.swaps,f.submitted,f.late,f.ready,f.declines,f.failures);
+        const auto& c=f.costs;
+        out<<fmt::format("{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{:.6f},{},{},{},{}\n",
+            f.preVisibility,f.move,f.command,f.sort,f.visit,c.qualify/1e6,c.observe/1e6,c.advance/1e6,
+            c.prepare/1e6,c.publish/1e6,c.batch/1e6,c.atlas/1e6,c.native/1e6,c.calls,c.quads,c.dirty,c.bytes);
     }
     out.close();
     line(fmt::format("{{\"event\":\"end\",\"completed\":{},\"reason\":\"{}\",\"frames\":{},\"attempt\":{},\"deaths\":{},"
@@ -186,6 +200,7 @@ void menuTick(){
     if(phase==Phase::menu){
         const auto mod=GetModuleHandleW(L"local.chlorium.dll");
         if(mod)readStats=reinterpret_cast<ReadStats>(GetProcAddress(mod,"ChloriumReadResidentGroupsR80"));
+        if(mod)readCosts=reinterpret_cast<ReadCosts>(GetProcAddress(mod,"ChloriumReadDrawCostR80"));
         if(!readStats || !readStats(&previousStats,sizeof(previousStats)) || previousStats.version!=80){
             finish("r80_missing");return;
         }
@@ -217,6 +232,7 @@ void gameTick(Clock::time_point before,Clock::time_point after){
         if(!setup || !scene || !parent || !play->m_player1)return;
         if(!focused() || !wglGetCurrentContext()){finish("unfocused_at_start",play);return;}
         if(!readStats(&previousStats,sizeof(previousStats))){finish("missing_stats",play);return;}
+        if(!readCosts || !readCosts(&previousCosts,sizeof(previousCosts))){finish("missing_costs",play);return;}
         attempt=play->m_attempts;
         line(fmt::format("{{\"event\":\"ready\",\"percent\":{},\"attempt\":{},\"id\":{},\"dont_save\":{},"
             "\"ldm\":{},\"shake_off\":{},\"objects\":{}}}",play->getCurrentPercent(),attempt,
@@ -249,6 +265,13 @@ void gameTick(Clock::time_point before,Clock::time_point after){
     frame.declines=now.positionDeclines-previousStats.positionDeclines;
     frame.failures=(now.failures-previousStats.failures)+(now.rejectedDraws-previousStats.rejectedDraws);
     previousStats=now;
+    Costs c{};
+    if(!readCosts(&c,sizeof(c))){finish("lost_costs",play);return;}
+    const auto& p=previousCosts;
+    frame.costs={c.qualify-p.qualify,c.observe-p.observe,c.advance-p.advance,c.prepare-p.prepare,
+        c.publish-p.publish,c.batch-p.batch,c.atlas-p.atlas,c.native-p.native,c.calls-p.calls,
+        c.quads-p.quads,c.dirty-p.dirty,c.bytes-p.bytes};
+    previousCosts=c;
     samples.push_back(frame);
     if(frame.gameTime<lastTime || play->m_attempts!=attempt || resets || presses || play->m_isPracticeMode ||
        frame.paused || frame.dead || !frame.foreground || frame.swaps!=1 || !wglGetCurrentContext()){
@@ -316,6 +339,22 @@ class $modify(InstalledGoalScene,CCDirector){
     }
 };
 class $modify(InstalledGoalUpdate,GJBaseGameLayer){
+    void preUpdateVisibility(float dt){
+        if(phase!=Phase::playing){GJBaseGameLayer::preUpdateVisibility(dt);return;}
+        const auto start=Clock::now();GJBaseGameLayer::preUpdateVisibility(dt);frame.preVisibility+=ms(Clock::now(),start);
+    }
+    void processMoveActions(){
+        if(phase!=Phase::playing){GJBaseGameLayer::processMoveActions();return;}
+        const auto start=Clock::now();GJBaseGameLayer::processMoveActions();frame.move+=ms(Clock::now(),start);
+    }
+    void processCommands(float dt,bool half,bool last){
+        if(phase!=Phase::playing){GJBaseGameLayer::processCommands(dt,half,last);return;}
+        const auto start=Clock::now();GJBaseGameLayer::processCommands(dt,half,last);frame.command+=ms(Clock::now(),start);
+    }
+    void visit(){
+        if(phase!=Phase::playing){GJBaseGameLayer::visit();return;}
+        const auto start=Clock::now();GJBaseGameLayer::visit();frame.visit+=ms(Clock::now(),start);
+    }
     void handleButton(bool down,int button,bool playerOne){
         if(phase==Phase::playing && down && this==static_cast<GJBaseGameLayer*>(PlayLayer::get()))++presses;
         GJBaseGameLayer::handleButton(down,button,playerOne);
@@ -327,6 +366,16 @@ class $modify(InstalledGoalUpdate,GJBaseGameLayer){
     void processAreaActions(float dt,bool visible){
         if(phase!=Phase::playing){GJBaseGameLayer::processAreaActions(dt,visible);return;}
         const auto before=Clock::now();GJBaseGameLayer::processAreaActions(dt,visible);frame.area+=ms(Clock::now(),before);
+    }
+};
+class $modify(InstalledGoalSort,CCSpriteBatchNode){
+    void sortAllChildren(){
+        if(phase!=Phase::playing){CCSpriteBatchNode::sortAllChildren();return;}
+        const auto start=Clock::now();CCSpriteBatchNode::sortAllChildren();frame.sort+=ms(Clock::now(),start);
+    }
+    void manualSortAllChildren(){
+        if(phase!=Phase::playing){CCSpriteBatchNode::manualSortAllChildren();return;}
+        const auto start=Clock::now();CCSpriteBatchNode::manualSortAllChildren();frame.sort+=ms(Clock::now(),start);
     }
 };
 class $modify(InstalledGoalPlay,PlayLayer){

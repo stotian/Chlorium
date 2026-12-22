@@ -88,6 +88,9 @@ else {
 }
 if ($ResidentGroups) {
     $manifest.name = 'Chlorium R80 Resident Groups (experimental)'
+    $manifest.settings | Add-Member -NotePropertyName 'pose-replay' -NotePropertyValue @{
+        name='Experimental GPU movement replay (can reduce FPS)';type='bool';default=$false
+    }
     $manifest.settings | Add-Member -NotePropertyName 'verified-mods' -NotePropertyValue @{
         name='Allow verified R80 draws with other mods';type='bool';default=$false
     }
